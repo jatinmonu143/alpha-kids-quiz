@@ -1,0 +1,221 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("PRISMA_DATABASE_URL")
+}
+
+model Student {
+  id        String   @id @default(cuid())
+  name      String
+  email     String   @unique
+  password  String?
+  stars     Int      @default(0)
+  level     Int      @default(1)
+  createdAt DateTime @default(now())
+
+  attempts  QuizAttempt[]
+  badges    StudentBadge[]
+  sessions  Session[]
+}
+
+model Question {
+  id            String   @id @default(cuid())
+  subject       String
+  grade         Int      @default(4)
+  difficulty    String
+  question      String
+  questionMode  String   @default("text")
+  optionA       String
+  optionAMode   String   @default("text")
+  optionB       String
+  optionBMode   String   @default("text")
+  optionC       String
+  optionCMode   String   @default("text")
+  optionD       String
+  optionDMode   String   @default("text")
+  correctAnswer String
+  explanation   String?
+  explanationMode String   @default("text")
+  createdAt     DateTime @default(now())
+
+  topicId String?
+  topic   Topic?  @relation(fields: [topicId], references: [id], onDelete: SetNull)
+
+  @@index([topicId])
+}
+
+model Topic {
+  id              String   @id @default(cuid())
+  subject         String
+  grade           Int
+  title           String
+  slug            String
+  intro           String?
+  metaTitle       String?
+  metaDescription String?
+  published       Boolean  @default(false)
+  sortOrder       Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  questions Question[]
+
+  @@unique([subject, grade, slug])
+  @@index([subject, grade])
+  @@index([published])
+}
+
+model ReadingPassage {
+  id        String   @id @default(cuid())
+  subject   String   @default("Reading")
+  grade     Int      @default(4)
+  age       Int      @default(9)
+  youtubeVideoId String?
+  youtubeCredit String?
+  youtubeCreditUrl String?
+  title     String
+  passage   String
+  questions Json
+  createdAt DateTime @default(now())
+}
+
+model Leaderboard {
+  id          String   @id @default(cuid())
+  studentName String
+  score       Int
+  subject     String
+  createdAt   DateTime @default(now())
+}
+
+model DailyChallenge {
+  id          String   @id @default(cuid())
+  date        String   @unique
+  subject     String
+  questionIds Json
+  createdAt   DateTime @default(now())
+}
+
+model Badge {
+  id   String @id @default(cuid())
+  name String @unique
+  icon String
+  rule String
+
+  students StudentBadge[]
+}
+
+model Test {
+  id         String   @id @default(cuid())
+  term       String
+  title      String
+  subject    String
+  grade      Int      @default(4)
+  difficulty String   @default("Mixed")
+  accessCode String   @unique
+  questionIds Json
+  createdAt  DateTime @default(now())
+
+  submissions TestSubmission[]
+}
+
+model TestSubmission {
+  id        String   @id @default(cuid())
+  testId    String
+  name      String
+  score     Int
+  total     Int
+  answers   Json
+  createdAt DateTime @default(now())
+
+  test Test @relation(fields: [testId], references: [id], onDelete: Cascade)
+
+  @@index([testId, createdAt])
+}
+
+model StudentBadge {
+  id        String   @id @default(cuid())
+  studentId String
+  badgeId   String
+  createdAt DateTime @default(now())
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  badge   Badge   @relation(fields: [badgeId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, badgeId])
+}
+
+model QuizAttempt {
+  id        String   @id @default(cuid())
+  studentId String?
+  name      String
+  subject   String
+  score     Int
+  total     Int
+  mode      String   // "quiz" | "daily"
+  date      String   // YYYY-MM-DD (for daily uniqueness)
+  createdAt DateTime @default(now())
+
+  student Student? @relation(fields: [studentId], references: [id], onDelete: SetNull)
+
+  @@index([date, mode, studentId])
+}
+
+model Session {
+  token     String   @id
+  studentId String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId])
+}
+
+model EducatorAllowlist {
+  id        String   @id @default(cuid())
+  role      String   // "teacher" | "parent"
+  kind      String   // "email" | "domain"
+  value     String
+  fullName  String?
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([kind, value, role])
+  @@index([role, kind, value])
+}
+
+model EducatorRegistration {
+  id        String   @id @default(cuid())
+  fullName  String
+  mobile    String
+  email     String   @unique
+  role      String   // "teacher" | "parent"
+  status    String   @default("pending") // "pending" | "approved"
+  approvedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([createdAt])
+  @@index([status])
+  @@index([role])
+}
+
+model EducatorDailyUsage {
+  id          String   @id @default(cuid())
+  email       String
+  role        String   // "teacher" | "parent"
+  date        String   // YYYY-MM-DD
+  aiQuestions Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([email, date])
+  @@index([date, email])
+}

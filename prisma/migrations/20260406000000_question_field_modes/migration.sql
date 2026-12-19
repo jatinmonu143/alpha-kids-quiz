@@ -1,0 +1,8 @@
+-- Add render mode metadata for question fields.
+
+ALTER TABLE "Question" ADD COLUMN IF NOT EXISTS "questionMode" TEXT NOT NULL DEFAULT 'text';
+ALTER TABLE "Question" ADD COLUMN IF NOT EXISTS "optionAMode" TEXT NOT NULL DEFAULT 'text';
+ALTER TABLE "Question" ADD COLUMN IF NOT EXISTS "optionBMode" TEXT NOT NULL DEFAULT 'text';
+ALTER TABLE "Question" ADD COLUMN IF NOT EXISTS "optionCMode" TEXT NOT NULL DEFAULT 'text';
+ALTER TABLE "Question" ADD COLUMN IF NOT EXISTS "optionDMode" TEXT NOT NULL DEFAULT 'text';
+ALTER TABLE "Question" ADD COLUMN IF NOT EXISTS "explanationMode" TEXT NOT NULL DEFAULT 'text';
