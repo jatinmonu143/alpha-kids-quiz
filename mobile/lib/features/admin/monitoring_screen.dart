@@ -40,6 +40,11 @@ class _MonitoringScreenState extends AdminState<MonitoringScreen> {
       refresh: _refresh,
       children: [
         if (data != null) ...[
+          if (data['environment'] is String)
+            Text(
+              (data['environment'] as String).toUpperCase(),
+              style: QuizTheme.heading,
+            ),
           Text(
             "${data['from']} – ${data['through']} UTC",
             style: QuizTheme.body,

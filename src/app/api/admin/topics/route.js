@@ -1,3 +1,4 @@
+import { serviceError } from "@/lib/monitoring";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { isAdminRequest } from "@/lib/auth";
@@ -65,8 +66,8 @@ export async function GET() {
       ],
     });
     return NextResponse.json({ topics });
-  } catch (e) {
-    return NextResponse.json({ error: e?.message || "Server error." }, { status: 500 });
+  } catch {
+    return serviceError("admin");
   }
 }
 
@@ -109,7 +110,7 @@ export async function POST(req) {
     return NextResponse.json({ ok: true, topic });
   } catch (e) {
     if (e.code === "P2002") return NextResponse.json({ error: "That topic slug is already in use." }, { status: 409 });
-    return NextResponse.json({ error: e?.message || "Create failed." }, { status: 500 });
+    return serviceError("admin");
   }
 }
 
@@ -155,7 +156,7 @@ export async function PATCH(req) {
     return NextResponse.json({ ok: true, topic });
   } catch (e) {
     if (e.code === "P2002") return NextResponse.json({ error: "That topic slug is already in use." }, { status: 409 });
-    return NextResponse.json({ error: e?.message || "Update failed." }, { status: 500 });
+    return serviceError("admin");
   }
 }
 
@@ -172,7 +173,7 @@ export async function DELETE(req) {
 
     await prisma.topic.delete({ where: { id } });
     return NextResponse.json({ ok: true });
-  } catch (e) {
-    return NextResponse.json({ error: e?.message || "Delete failed." }, { status: 500 });
+  } catch {
+    return serviceError("admin");
   }
 }

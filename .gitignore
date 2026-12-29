@@ -54,3 +54,13 @@ yarn-error.log*
 next-env.d.ts
 
 /src/generated/prisma
+
+# Private database backups and rehearsal settings
+*.akq
+*.akq.partial
+*.dump
+*.backup
+*.sql.gz
+*.pgpass
+*.pgdump
+*.ops.env

@@ -1,3 +1,4 @@
+import { serviceError } from "@/lib/monitoring";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { testSettings, validateSelection } from "@/lib/create-test";
@@ -60,8 +61,8 @@ export async function GET(req, { params }) {
     });
 
     return NextResponse.json({ test, questions: ordered, pool });
-  } catch (e) {
-    return NextResponse.json({ error: e?.message || "Server error." }, { status: 500 });
+  } catch {
+    return serviceError("admin");
   }
 }
 
@@ -86,8 +87,8 @@ export async function PUT(req, { params }) {
     if (error) return NextResponse.json({ error }, { status: 400 });
     const updated = await prisma.test.update({ where: { id }, data: { ...settings, questionIds } });
     return NextResponse.json({ ok: true, test: updated });
-  } catch (e) {
-    return NextResponse.json({ error: e?.message || "Update failed." }, { status: 500 });
+  } catch {
+    return serviceError("admin");
   }
 }
 
@@ -103,7 +104,7 @@ export async function DELETE(_req, { params }) {
     // Idempotent delete: avoid Prisma P2025 ("record not found") if already deleted.
     const deleted = await prisma.test.deleteMany({ where: { id } });
     return NextResponse.json({ ok: true, deleted: deleted.count });
-  } catch (e) {
-    return NextResponse.json({ error: e?.message || "Delete failed." }, { status: 500 });
+  } catch {
+    return serviceError("admin");
   }
 }

@@ -68,6 +68,8 @@ export default function RootLayout({ children }) {
             ],
           }}
         />
+        {process.env.APP_ENV === "staging" &&
+          <div className="bg-amber-300 p-2 text-center text-sm font-bold text-slate-950">Staging · Use test data only</div>}
         <Nav />
         <main className="mx-auto max-w-6xl px-4 py-4 lg:py-8">{children}</main>
         <footer className="mx-auto flex flex-wrap justify-center gap-x-6 gap-y-3 px-4 py-7 text-sm font-semibold text-white underline underline-offset-4">

@@ -2,6 +2,7 @@ import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 
 import 'core/quiz_site.dart';
+import 'core/deployment.dart';
 import 'core/diagnostics.dart';
 import 'core/app_links.dart';
 import 'core/quiz_theme.dart';
@@ -9,12 +10,16 @@ import 'features/home/home_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final site = QuizSite(http.Client());
+  final deployment = Deployment.current();
+  final site = QuizSite(
+    DeploymentClient(http.Client(), deployment),
+    baseUrl: deployment.origin.origin,
+  );
   await site.clearLegacyAdultTokens();
   if (const bool.fromEnvironment('CRASH_REPORTING')) {
     Diagnostics(site.client, site.origin).install();
   }
-  runApp(AlphaKidsQuiz(site: site));
+  runApp(AlphaKidsQuiz(site: site, staging: deployment.name == 'staging'));
 }
 
 class AlphaKidsQuiz extends StatefulWidget {
@@ -22,9 +27,11 @@ class AlphaKidsQuiz extends StatefulWidget {
     super.key,
     required this.site,
     this.openPage = openWebPage,
+    this.staging = false,
   });
 
   final QuizSite site;
+  final bool staging;
   final Future<bool> Function(Uri) openPage;
 
   @override
@@ -50,6 +57,7 @@ class _AlphaKidsQuizState extends State<AlphaKidsQuiz>
   }
 
   void _open(Uri? uri) {
+    if (widget.staging) return;
     final link = uri == null ? null : AppLink.parse(uri);
     if (link == null) return;
     if (_home.currentState != null) {
@@ -74,6 +82,13 @@ class _AlphaKidsQuizState extends State<AlphaKidsQuiz>
     title: 'AlphaKidsQuiz',
     debugShowCheckedModeBanner: false,
     theme: QuizTheme.theme,
+    builder: widget.staging
+        ? (context, child) => Banner(
+            message: 'STAGING',
+            location: BannerLocation.bottomEnd,
+            child: child!,
+          )
+        : null,
     onGenerateInitialRoutes: (name) {
       _open(Uri.tryParse(name));
       return [_homeRoute()];

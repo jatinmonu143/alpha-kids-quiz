@@ -13,6 +13,10 @@ Next.js App Router (JavaScript), Prisma ORM, PostgreSQL, TailwindCSS, OpenAI API
 - Teacher and parent tests, eight-digit join codes and individual performance reports
 - [Flutter app for Android and iOS, including backend migration and sign-in setup](mobile/README.md)
 
+## Phase 12 production preparation
+
+Use the [staging, recovery and release runbook](docs/production.md) for hosted environments. With Node 24, npm dependencies and PostgreSQL tools installed, run `npm run stage:local` for a disposable backend with synthetic data. Connect the [Flutter staging build](mobile/README.md#phase-12-staging) to that server. Hosted builds require an explicit environment and a verified database fingerprint.
+
 ## Getting Started
 
 1) Install deps
@@ -91,7 +95,7 @@ Place real MP3 files there (the repo currently includes empty placeholders so pa
 - Prisma schema lives at `prisma/schema.prisma`.
 - Manage the teacher and parent allowlist in the Flutter admin dashboard or at `/admin/educators`. Removing a registration leaves access rules in place.
 - Educator AI question generation is capped at 100 questions per day per educator (tracked in the database).
-- For Vercel deployment, use Vercel Postgres and set `PRISMA_DATABASE_URL` in Vercel environment variables.
+- Use `STAGING_DATABASE_URL` for Vercel Preview and `PRISMA_DATABASE_URL` for Production. Follow the [release runbook](docs/production.md) before deploying.
 
 ## Phase 11 child safety and authentication
 
@@ -99,7 +103,7 @@ Follow the [Flutter setup and release checklist](mobile/PHASE11.md). The new app
 
 ## Phase 10 operations
 
-Use a separate development database. Regenerate Prisma and apply the [operations migration](prisma/migrations/20261228000000_operations/migration.sql) with the matching backend. It adds the `RateLimitBucket` and `OperationalMetric` tables. Review pending migrations first, including the Phase 9 changes below. The Vercel build script runs all pending migrations. See the [mobile release guide](mobile/README.md#phase-10-release-setup) for signing, domain association and opt-in diagnostics.
+Use a separate development database. Regenerate Prisma and apply the [operations migration](prisma/migrations/20261228000000_operations/migration.sql) with the matching backend. It adds the `RateLimitBucket` and `OperationalMetric` tables. Review pending migrations first, including the Phase 9 changes below. The Vercel build stops if migrations are pending. Run the [separate backup and migration procedure](docs/production.md#4-migrate-and-release) first. See the [mobile release guide](mobile/README.md#phase-10-release-setup) for signing, domain association and opt-in diagnostics.
 
 ### Monitoring
 
@@ -138,7 +142,7 @@ Run `node --test tests/*.test.mjs` with Node 24 for the backend tests. Use `npm 
 
 ### Before a release
 
-1. Run `npm run security:check` to check the Git index for private filenames. The check does not scan file contents or earlier commits. Local secrets and database files are excluded from Git and Vercel uploads. Untracking files leaves older copies in history. [Revoke or rotate exposed credentials](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository) including database access, AI keys, Google OAuth secrets, session keys and administrator credentials. Coordinate any history cleanup separately.
+1. Run `npm run security:check` to check the Git index for private filenames and selected credential patterns. It cannot detect every secret and skips earlier commits. Local secrets and database files are excluded from Git and Vercel uploads. Untracking files leaves older copies in history. [Revoke or rotate exposed credentials](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository) including database access, AI keys, Google OAuth secrets, session keys and administrator credentials. Coordinate any history cleanup separately.
 2. Set distinct, random `ADMIN_SESSION_SECRET` and `EDUCATOR_SESSION_SECRET` values privately for each environment. Generate each independently with `openssl rand -hex 32`. All instances in one environment must agree on the two values. Neither key can equal the admin password. Rotate keys when access changes. Admin and educator sessions need a fresh sign-in after key rotation.
 3. Review [the privacy migration](prisma/migrations/20261226000000_account_privacy/migration.sql) before deployment. It permanently drops stored leaderboard names, links new scores to accounts, adds revocable tokens, and cascades deletion to attempts and test submissions. Older scores have no reliable owner and are kept without names. Regenerate Prisma and deploy the migration with the matching backend and Flutter release. Previous app versions expect answer keys on join. All educators must sign in again.
 4. Review [the policy text](src/lib/policies.js) for your operator identity, actual data retention, third-party practices, child consent requirements and service regions. Set `NEXT_PUBLIC_PRIVACY_EMAIL` to a monitored public inbox before building for distribution. It is optional in development. Plan support for non-Google registrations, guest reports and people who lost account access. Review YouTube access and parental controls before publishing to children.

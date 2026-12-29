@@ -1,3 +1,4 @@
+import { serviceError } from "@/lib/monitoring";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { normalizeQuestionFieldModes } from "@/lib/question-fields";
@@ -52,10 +53,7 @@ export async function GET(req) {
         ...normalizeQuestionFieldModes(q),
       })),
     });
-  } catch (e) {
-    return NextResponse.json(
-      { error: e?.message || "Server error fetching questions." },
-      { status: 500 }
-    );
+  } catch {
+    return serviceError("quiz");
   }
 }

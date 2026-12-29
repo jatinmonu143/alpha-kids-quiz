@@ -3,6 +3,16 @@ import { checkRateLimit, getClientIp, policyFor } from "@/lib/ratelimit";
 import { countEvent } from "@/lib/monitoring";
 
 export async function proxy(req, event) {
+  const target = process.env.APP_ENV || "development";
+  const requested = req.headers.get("x-akq-environment");
+  const origin = req.headers.get("origin");
+  if (requested && requested !== target) {
+    return NextResponse.json({ code: "WRONG_ENVIRONMENT" }, { status: 409 });
+  }
+  if (!["GET", "HEAD", "OPTIONS"].includes(req.method) && origin &&
+      origin !== process.env.NEXT_PUBLIC_SITE_URL && origin !== req.nextUrl.origin) {
+    return NextResponse.json({ code: "INVALID_ORIGIN" }, { status: 403 });
+  }
   const policy = policyFor(req.nextUrl.pathname, req.method);
   if (!policy) return NextResponse.next();
   const result = await checkRateLimit({ ...policy, key: policy.group + ":" + getClientIp(req) });

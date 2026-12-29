@@ -1,3 +1,3 @@
-// Set the iOS OAuth client ID prefix (everything before .apps.googleusercontent.com).
-// The Info.plist uses this one setting for both Google Sign-In and the callback URL.
+// Legacy public OAuth setting, retained for earlier builds only.
+// The children-first app does not include this file or register a Google callback.
 GOOGLE_IOS_CLIENT_PREFIX = 514936825313-issed3e06frka2dkl4as2crcekgl7lsq

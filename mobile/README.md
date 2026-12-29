@@ -6,9 +6,25 @@ Flutter runs the student activities, teacher and parent portal, test builder, ti
 
 Start with the [Phase 11 setup and release checklist](PHASE11.md). Children can play as guests or sign in with a parent-managed profile. Adults use one-time email codes. The Flutter app has no Google sign-in dependency. Existing Google accounts remain on the website.
 
+## Phase 12 staging
+
+Follow the [release runbook](../docs/production.md) to start `npm run stage:local` at the repository root. In another terminal run `flutter devices` from `mobile/` and substitute the appropriate device ID below.
+
+```sh
+# Android emulator
+flutter run -d emulator-5554 --dart-define=APP_ENV=staging --dart-define=API_BASE_URL=http://10.0.2.2:3400 --dart-define=ENABLE_STORY_VIDEO=false
+
+# iOS Simulator
+flutter run -d "YOUR_SIMULATOR_ID" --dart-define=APP_ENV=staging --dart-define=API_BASE_URL=http://127.0.0.1:3400 --dart-define=ENABLE_STORY_VIDEO=false
+```
+
+For hosted staging, replace the local URL with the dedicated HTTPS preview origin. Look for the **STAGING** banner. Use dedicated simulators or test devices since the staging and store builds share the same application identifier. Production app links are ignored in staging. The client checks `/api/health` without credentials before contacting a hosted API and rejects redirects and mismatched environments.
+
+Deploy the Phase 12 backend and verify its health response before distributing Flutter. Store builds default to the pinned production origin. Keep secrets out of all build arguments.
+
 ## Update the Next.js backend
 
-Apply all migrations through the [child safety migration](../prisma/migrations/20261229000000_child_safety/migration.sql). Run the repository's `vercel-build` script when deploying to Vercel. For local development, point `PRISMA_DATABASE_URL` at your development database and run these commands at the repository root.
+Apply all migrations through the [child safety migration](../prisma/migrations/20261229000000_child_safety/migration.sql). Use the [backup and migration procedure](../docs/production.md#4-migrate-and-release) before deploying to Vercel. The build verifies migration history. For local development, point `PRISMA_DATABASE_URL` at your development database and run these commands at the repository root.
 
 ```sh
 npm ci
@@ -40,7 +56,7 @@ flutter devices
 flutter run
 ```
 
-With multiple devices connected, pass `-d <device-id>` to `flutter run`. The default site is [AlphaKidsQuiz](https://alpha-kids-quiz.vercel.app). Set `API_BASE_URL` to the origin of the updated server, including the scheme and optional port. All pages and API calls use this origin.
+With multiple devices connected, pass `-d <device-id>` to `flutter run`. Running without build arguments selects production at [AlphaKidsQuiz](https://alpha-kids-quiz.vercel.app). Set `API_BASE_URL` to the origin of the updated server, including the scheme and optional port. All pages and API calls use this origin.
 
 To run against local Next.js, start `npm run dev` at the repository root. In another terminal run the applicable command from `mobile/`.
 

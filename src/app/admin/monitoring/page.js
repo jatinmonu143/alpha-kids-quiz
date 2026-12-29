@@ -10,7 +10,7 @@ export default async function MonitoringPage() {
   return (
     <div className="grid gap-5 text-white">
       <h1 className="text-3xl font-extrabold">Service monitoring</h1>
-      <p>{summary.from} – {summary.through} UTC · {summary.limiter} rate limits · App reporting {summary.enabled ? "enabled" : "off"}</p>
+      <p>{summary.environment} · {summary.from} – {summary.through} UTC · {summary.limiter} rate limits · App reporting {summary.enabled ? "enabled" : "off"}</p>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         {summary.stats.map(([name, count]) => (
           <div key={name} className="rounded-2xl bg-white/95 p-4 text-slate-900 shadow-sm">

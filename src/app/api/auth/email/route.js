@@ -1,3 +1,4 @@
+import { countEvent } from "@/lib/monitoring";
 import { createHmac, randomInt } from "node:crypto";
 import { getEducatorRoleForEmail, isEducatorEnvValid, setEducatorSession } from "@/lib/auth";
 import { DELETE_TTL, issueAccountToken } from "@/lib/account-tokens";
@@ -6,7 +7,10 @@ import { prisma } from "@/lib/prisma";
 import { reply, readJson } from "@/lib/family";
 import { checkRateLimit } from "@/lib/ratelimit";
 
-const unavailable = () => reply({ code: "MAIL_UNAVAILABLE" }, 503);
+async function unavailable() {
+  await countEvent("mail_failure", "auth");
+  return reply({ code: "MAIL_UNAVAILABLE" }, 503);
+}
 const invalid = () => reply({ code: "EMAIL_CODE" }, 401);
 
 function digest(email, purpose, code) {

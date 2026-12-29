@@ -1,3 +1,4 @@
+import { serviceError } from "@/lib/monitoring";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { passageQuestions } from "@/lib/mobile-quiz";
@@ -39,7 +40,7 @@ export async function GET(req) {
       },
       questions: passageQuestions(row),
     });
-  } catch (e) {
-    return NextResponse.json({ error: e?.message || "Server error." }, { status: 500 });
+  } catch {
+    return serviceError("reading");
   }
 }

@@ -1,3 +1,4 @@
+import { serviceError } from "@/lib/monitoring";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { registrationAccess } from "@/lib/admin-access";
@@ -96,7 +97,7 @@ export async function DELETE(req) {
     });
     if (!deleted.count) return NextResponse.json({ error: "Request changed. Refresh the list." }, { status: 409 });
     return NextResponse.json({ ok: true });
-  } catch (e) {
-    return NextResponse.json({ error: e?.message || "Server error." }, { status: 500 });
+  } catch {
+    return serviceError("admin");
   }
 }

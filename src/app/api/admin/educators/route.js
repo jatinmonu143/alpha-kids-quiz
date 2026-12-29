@@ -1,3 +1,4 @@
+import { serviceError } from "@/lib/monitoring";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { isAdminRequest } from "@/lib/auth";
@@ -49,8 +50,8 @@ export async function GET() {
       orderBy: [{ role: "asc" }, { kind: "asc" }, { value: "asc" }],
     });
     return NextResponse.json({ entries }, { headers: { "Cache-Control": "private, no-store" } });
-  } catch (e) {
-    return NextResponse.json({ error: e?.message || "Server error." }, { status: 500 });
+  } catch {
+    return serviceError("admin");
   }
 }
 
@@ -93,8 +94,8 @@ export async function POST(req) {
     });
 
     return NextResponse.json({ ok: true, entry });
-  } catch (e) {
-    return NextResponse.json({ error: e?.message || "Server error." }, { status: 500 });
+  } catch {
+    return serviceError("admin");
   }
 }
 
@@ -111,8 +112,8 @@ export async function DELETE(req) {
 
     await prisma.educatorAllowlist.deleteMany({ where: { id } });
     return NextResponse.json({ ok: true });
-  } catch (e) {
-    return NextResponse.json({ error: e?.message || "Server error." }, { status: 500 });
+  } catch {
+    return serviceError("admin");
   }
 }
 

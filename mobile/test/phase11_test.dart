@@ -113,6 +113,19 @@ void main() {
     FlutterSecureStorage.setMockInitialValues({});
     SharedPreferences.setMockInitialValues({});
   });
+  test(
+    'leaving adult controls discards a late admin or parent login',
+    () async {
+      final site = AdminServer().site;
+      final login = site.loginAdmin('tester', 'test-only');
+      final parent = site.signInEducator('amy@example.test', '12345678');
+      site.lockAdults();
+      await login;
+      expect(await parent, isFalse);
+      expect(await site.adminSummary(), isNull);
+      expect(site.educator, isNull);
+    },
+  );
   testWidgets(
     'guest practice sends only an anonymous category report, never a score',
     (t) async {

@@ -23,3 +23,13 @@ prisma/dev.db
 **/key.properties
 **/client_*.apps.googleusercontent.com.plist
 **/*.mobileprovision
+
+# Private database backups and rehearsal settings
+*.akq
+*.akq.partial
+*.dump
+*.backup
+*.sql.gz
+*.pgpass
+*.pgdump
+*.ops.env

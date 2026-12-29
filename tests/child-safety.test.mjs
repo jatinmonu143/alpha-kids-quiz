@@ -23,6 +23,7 @@ const guardians = await api("admin/guardians");
 const content = await api("content-report");
 const review = await api("admin/review");
 const { setAdminSession, hashPassword } = await import("../src/lib/auth.js");
+const { testList, testQuestions } = await import("../src/lib/tests.js");
 hooks.deregister();
 
 const request = body => new Request("https://example.test/api", {
@@ -155,4 +156,40 @@ test("reports discard personal input and stale approval cannot publish changed c
   assert.equal((await approve()).status, 400);
   assert.equal(unsafeText({ passage: "Visit https://example.test" }), true);
   assert.equal(unsafeText({ question: "What is 5 + 6?" }), false);
+});
+
+test("suspending a guardian revokes only sessions for their family", async () => {
+  await setAdminSession();
+  context.cookies.set("admin_session", { value: context.cookies.get("admin_session") });
+  const input = { id: "rule", email, verified: true };
+  assert.equal((await guardians.POST(request(input))).status, 400);
+  let revocations = 0;
+  db.educatorAllowlist.updateMany = async ({ where, data }) => {
+    assert.deepEqual(where, { id: input.id, value: email, active: true, role: "parent", kind: "email" });
+    assert.equal(data.guardianVerifiedAt, null);
+    return { count: 1 };
+  };
+  db.session = { deleteMany: async ({ where }) => {
+    assert.deepEqual(where, { student: { parentEmail: email } });
+    revocations++;
+  } };
+  assert.equal((await guardians.POST(request({ ...input, verified: false }))).status, 200);
+  assert.equal(revocations, 1);
+});
+
+test("test listings and student play agree about questions still awaiting review", async () => {
+  const tests = [
+    { id: "ready", questionIds: ["1"], _count: { submissions: 0 } },
+    { id: "pending", questionIds: ["1", "2"], _count: { submissions: 0 } },
+  ];
+  const rows = [{ id: "1", reviewState: "approved" }, { id: "2", reviewState: "pending" }];
+  db.question = { findMany: async ({ where }) => {
+    assert.equal(where.reviewState, "approved");
+    assert.deepEqual(where.id.in, ["1", "2"]);
+    return rows.filter(q => q.reviewState === where.reviewState);
+  } };
+  assert.deepEqual((await testList(tests)).map(t => t.pendingReview), [false, true]);
+  assert.deepEqual((await testQuestions(tests[1], { forPlay: true })).map(q => q.id), ["1"]);
+  rows[1].reviewState = "approved";
+  assert.deepEqual((await testList(tests)).map(t => t.pendingReview), [false, false]);
 });

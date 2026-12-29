@@ -21,6 +21,7 @@ const { policyFor, checkRateLimit, getClientIp } = await import("../src/lib/rate
 const { operationsSummary } = await import("../src/lib/monitoring.js");
 const { proxy } = await import("../src/proxy.js");
 const { POST: report } = await import("../src/app/api/diagnostics/route.js");
+const { GET: monitorStatus } = await import("../src/app/api/ops/status/route.js");
 const { GET: health } = await import("../src/app/api/health/route.js");
 hooks.deregister();
 
@@ -155,4 +156,34 @@ test("health exposes only database readiness", async () => {
   const unavailable = await health();
   assert.equal(unavailable.status, 503);
   assert.deepEqual(await unavailable.json(), { ok: false });
+});
+
+test("private monitoring denies anonymous clients and reports only current UTC signals", async t => {
+  const token = "ab".repeat(28);
+  t.mock.property(process, "env", { MONITORING_TOKEN: token, APP_ENV: "staging" });
+  const probe = value => monitorStatus(new Request("https://staging.example.test/api/ops/status", {
+    headers: { authorization: "Bearer " + value },
+  }));
+  assert.equal((await probe("")).status, 401);
+  assert.equal((await probe("cd".repeat(28))).status, 401);
+  const today = new Date().toISOString().slice(0, 10);
+  db.operationalMetric = { groupBy: async ({ where }) => {
+    assert.equal(where.day.gte, today);
+    return ["server_error", "AI_BUSY", "mail_failure", "limiter_degraded", "uncaught"].map(event =>
+      ({ event, area: "private", platform: "ios", _sum: { count: 5 } }));
+  } };
+  const res = await probe(token);
+  assert.equal(res.headers.get("cache-control"), "private, no-store");
+  assert.deepEqual(await res.json(), { environment: "staging", day: today,
+    alerts: ["email_unavailable", "limiter_degraded", "server_errors", "ai_errors", "app_reports"] });
+  db.operationalMetric.groupBy = async () => { throw new Error("sensitive"); };
+  assert.equal((await probe(token)).status, 503);
+});
+
+test("wrong environment and cross-origin API writes stop before database access", async t => {
+  t.mock.property(process, "env", { APP_ENV: "staging" });
+  const post = headers => proxy({ method: "POST", headers: new Headers(headers),
+    nextUrl: new URL("https://staging.example.test/api/admin/login") });
+  assert.equal((await post({ origin: "https://other.example.test" })).status, 403);
+  assert.equal((await post({ "x-akq-environment": "production" })).status, 409);
 });

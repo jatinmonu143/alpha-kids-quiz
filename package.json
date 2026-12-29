@@ -5,7 +5,12 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build --webpack",
-    "vercel-build": "prisma generate && prisma migrate deploy && next build --webpack",
+    "vercel-build": "node scripts/ops.mjs build",
+    "stage:tools:mac-arm64": "npm install --prefix node_modules/.cache/akq-postgres --no-audit --no-fund --ignore-scripts --no-save @embedded-postgres/darwin-arm64@17.12.0-beta.19",
+    "db:rehearse": "bash scripts/rehearse.sh",
+    "stage:local": "bash scripts/rehearse.sh --serve",
+    "ops": "node scripts/ops.mjs",
+    "test": "node --test tests/*.test.mjs",
     "start": "next start",
     "lint": "eslint",
     "security:check": "node scripts/check-private-files.mjs",
@@ -14,7 +19,7 @@
   },
   "dependencies": {
     "@google/generative-ai": "^0.24.1",
-    "@prisma/client": "^6.19.2",
+    "@prisma/client": "6.19.3",
     "@upstash/ratelimit": "^2.0.8",
     "@upstash/redis": "^1.37.0",
     "@vercel/analytics": "^2.0.0",
@@ -22,18 +27,24 @@
     "bcryptjs": "^3.0.3",
     "canvas-confetti": "^1.9.4",
     "google-auth-library": "^11.4.1",
-    "jspdf": "^4.2.0",
-    "mathlive": "^0.109.1",
-    "next": "16.1.6",
+    "jspdf": "4.2.1",
+    "mathlive": "0.111.4",
+    "next": "16.5.3",
     "openai": "^6.27.0",
-    "react": "19.2.3",
-    "react-dom": "19.2.3"
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
     "eslint": "^9",
-    "eslint-config-next": "16.1.6",
-    "prisma": "^6.19.2",
+    "eslint-config-next": "16.5.3",
+    "prisma": "6.19.3",
     "tailwindcss": "^4"
+  },
+  "overrides": {
+    "@prisma/config": {
+      "effect": "^3.22.1",
+      "deepmerge-ts": "^8.0.0"
+    }
   }
 }

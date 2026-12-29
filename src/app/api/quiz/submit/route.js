@@ -1,3 +1,4 @@
+import { serviceError } from "@/lib/monitoring";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentStudent, todayYMD } from "@/lib/auth";
@@ -60,10 +61,7 @@ export async function POST(req) {
     });
 
     return NextResponse.json({ ok: true, ...saved });
-  } catch (e) {
-    return NextResponse.json(
-      { error: e?.message || "Server error submitting quiz." },
-      { status: 500 }
-    );
+  } catch {
+    return serviceError("quiz");
   }
 }

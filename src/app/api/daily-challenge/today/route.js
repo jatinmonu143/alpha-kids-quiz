@@ -1,3 +1,4 @@
+import { serviceError } from "@/lib/monitoring";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentStudent, todayYMD } from "@/lib/auth";
@@ -81,10 +82,7 @@ export async function GET(req) {
         ...normalizeQuestionFieldModes(q),
       })),
     }, { headers: { "Cache-Control": "private, no-store" } });
-  } catch (e) {
-    return NextResponse.json(
-      { error: e?.message || "Server error loading daily challenge." },
-      { status: 500 }
-    );
+  } catch {
+    return serviceError("quiz");
   }
 }
