@@ -1,3 +1,4 @@
+import Link from "next/link";
 import "mathlive/static.css";
 import "./globals.css";
 import Nav from "@/components/Nav";
@@ -30,8 +31,7 @@ export default function RootLayout({ children }) {
   return (
     <html lang="en">
       <body className="antialiased bg-linear-to-b from-indigo-500 via-purple-500 to-pink-500 min-h-screen">
-        <SpeedInsights />
-        <Analytics />
+        {process.env.NEXT_PUBLIC_ENABLE_ANALYTICS === "true" && <><SpeedInsights /><Analytics /></>}
         <JsonLd
           id="schema-website"
           data={{
@@ -70,6 +70,11 @@ export default function RootLayout({ children }) {
         />
         <Nav />
         <main className="mx-auto max-w-6xl px-4 py-4 lg:py-8">{children}</main>
+        <footer className="mx-auto flex flex-wrap justify-center gap-x-6 gap-y-3 px-4 py-7 text-sm font-semibold text-white underline underline-offset-4">
+          <Link href="/privacy">Privacy Policy</Link>
+          <Link href="/terms">Terms and Conditions</Link>
+          <Link href="/delete-account" prefetch={false}>Delete account</Link>
+        </footer>
       </body>
     </html>
   );

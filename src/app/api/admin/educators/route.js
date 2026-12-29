@@ -48,7 +48,7 @@ export async function GET() {
     const entries = await prisma.educatorAllowlist.findMany({
       orderBy: [{ role: "asc" }, { kind: "asc" }, { value: "asc" }],
     });
-    return NextResponse.json({ entries });
+    return NextResponse.json({ entries }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (e) {
     return NextResponse.json({ error: e?.message || "Server error." }, { status: 500 });
   }
@@ -147,6 +147,7 @@ export async function PATCH(req) {
         role,
         kind,
         value,
+        guardianVerifiedAt: null,
         fullName: kind === "email" && fullName ? fullName : null,
         active: true,
       },
@@ -154,6 +155,7 @@ export async function PATCH(req) {
 
     return NextResponse.json({ ok: true, entry });
   } catch (e) {
-    return NextResponse.json({ error: e?.message || "Server error." }, { status: 500 });
+    if (e.code === "P2002") return NextResponse.json({ error: "Access rule already exists." }, { status: 409 });
+    return NextResponse.json({ error: "Failed to update access." }, { status: 500 });
   }
 }

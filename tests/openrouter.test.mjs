@@ -17,6 +17,29 @@ function mockOpenRouter(t, ...responses) {
 const success = () => Response.json({ choices: [{ message: { content: "[]" } }] });
 const failure = (status, message) => Response.json({ error: { code: status, message } }, { status });
 
+test("disabling fallback makes exactly one request to a retired model", async (t) => {
+  const requests = mockOpenRouter(t, failure(404, "No provider serves this model anymore"), success());
+  await assert.rejects(generateJsonArrayWithAI({
+    prompt: "Create questions", model: "test/old", allowFallback: false,
+  }), { status: 404 });
+  assert.deepEqual(requests.map(r => r.model), ["test/old"]);
+});
+
+test("missing configuration and exhausted deadlines fail before a provider call", async (t) => {
+  const requests = mockOpenRouter(t);
+  await assert.rejects(generateJsonArrayWithAI({ prompt: "test", deadline: 0 }), { status: 504 });
+  delete process.env.OPENROUTER_API_KEY;
+  await assert.rejects(generateJsonArrayWithAI({ prompt: "test" }), { code: "AI_CONFIGURATION" });
+  assert.equal(requests.length, 0);
+});
+
+test("embedded provider errors are recognized even on a successful HTTP response", async (t) => {
+  mockOpenRouter(t, Response.json({ choices: [{ error: { code: 429, message: "raw prompt" } }] }));
+  await assert.rejects(generateJsonArrayWithAI({ prompt: "test" }), {
+    status: 429, message: "Provider rejected generation.",
+  });
+});
+
 test("uses the documented default without an OpenRouter model override", async (t) => {
   const requests = mockOpenRouter(t, success());
   await generateJsonArrayWithAI({ prompt: "Create questions" });

@@ -23,28 +23,34 @@ export default function Nav() {
 
   useEffect(() => {
     let mounted = true;
-    fetch("/api/auth/me")
+    const refresh = () => fetch("/api/auth/me")
       .then((r) => r.json())
       .then((data) => {
         if (!mounted) return;
         setStudent(data?.student || null);
       })
       .catch(() => {});
+    refresh();
+    window.addEventListener("account-changed", refresh);
     return () => {
+      window.removeEventListener("account-changed", refresh);
       mounted = false;
     };
   }, []);
 
   useEffect(() => {
     let mounted = true;
-    fetch("/api/educator/me", { cache: "no-store" })
+    const refresh = () => fetch("/api/educator/me", { cache: "no-store" })
       .then((r) => r.json())
       .then((data) => {
         if (!mounted) return;
         setEducator(data?.educator || null);
       })
       .catch(() => {});
+    refresh();
+    window.addEventListener("account-changed", refresh);
     return () => {
+      window.removeEventListener("account-changed", refresh);
       mounted = false;
     };
   }, []);

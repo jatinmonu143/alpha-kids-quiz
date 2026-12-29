@@ -1,21 +1,24 @@
 "use client";
 
-import { useMemo } from "react";
-import { useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
 import Card from "@/components/Card";
 import Button from "@/components/Button";
 
 export default function CertificateClient() {
-  const params = useSearchParams();
-  const name = params.get("name") || "Student";
-  const subject = params.get("subject") || "Quiz";
-  const score = params.get("score") || "0";
-  const date = params.get("date") || new Date().toISOString().slice(0, 10);
+  const [certificate, setCertificate] = useState(null);
+  useEffect(() => {
+    try {
+      setCertificate(JSON.parse(sessionStorage.getItem("quiz-certificate")) || false);
+    } catch {
+      setCertificate(false);
+    }
+  }, []);
 
-  const filename = useMemo(() => {
-    const safe = `${name}-${subject}-${date}`.replace(/[^a-z0-9-_]+/gi, "_");
-    return `Certificate-${safe}.pdf`;
-  }, [name, subject, date]);
+  if (certificate === null) return null;
+  if (!certificate) return <Card className="p-6">Complete a quiz to unlock a certificate on this device.</Card>;
+  const { name, subject, score, date } = certificate;
+  const safe = `${name}-${subject}-${date}`.replace(/[^a-z0-9-_]+/gi, "_");
+  const filename = `Certificate-${safe}.pdf`;
 
   async function download() {
     // Lazy import to avoid prerender/build issues (jsPDF touches browser globals).

@@ -91,6 +91,31 @@ export default function EducatorsClient() {
       setMsg("Allowlist entry saved.");
       setFullName("");
       setValue("");
+      await Promise.all([loadEntries(), loadRegistrations()]);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function guardianReview(entry) {
+    const verified = !entry.guardianVerifiedAt;
+    const prompt = verified
+      ? "I have independently verified this adult’s identity and legal authority to manage child profiles. Record verification for "
+      : "Suspend profile access and sign out children managed by ";
+    if (!window.confirm(prompt + entry.value + "?")) return;
+    setSaving(true);
+    setError("");
+    setMsg("");
+    try {
+      const res = await fetch("/api/admin/guardians", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: entry.id, email: entry.value, verified, confirmation: verified ? "VERIFIED" : undefined }),
+      });
+      if (!res.ok) throw new Error("Review failed. Refresh the allowlist and check your session.");
+      setMsg(verified ? "Guardian verification recorded." : "Child access suspended.");
       await loadEntries();
     } catch (e) {
       setError(e.message);
@@ -112,7 +137,7 @@ export default function EducatorsClient() {
       const data = safeJson(await res.text());
       if (!res.ok) throw new Error(data?.error || "Delete failed.");
       setMsg("Entry removed.");
-      await loadEntries();
+      await Promise.all([loadEntries(), loadRegistrations()]);
     } catch (e) {
       setError(e.message);
     } finally {
@@ -157,7 +182,7 @@ export default function EducatorsClient() {
       if (!res.ok) throw new Error(data?.error || "Update failed.");
       setMsg("Entry updated.");
       cancelEdit();
-      await loadEntries();
+      await Promise.all([loadEntries(), loadRegistrations()]);
     } catch (e) {
       setError(e.message);
     } finally {
@@ -165,7 +190,7 @@ export default function EducatorsClient() {
     }
   }
 
-  async function deleteRegistration(id) {
+  async function deleteRegistration(entry) {
     setRegSaving(true);
     setRegError("");
     setRegMsg("");
@@ -173,7 +198,7 @@ export default function EducatorsClient() {
       const res = await fetch("/api/admin/educator-registrations", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id }),
+        body: JSON.stringify({ id: entry.id, updatedAt: entry.updatedAt }),
       });
       const data = safeJson(await res.text());
       if (!res.ok) throw new Error(data?.error || "Delete failed.");
@@ -191,15 +216,10 @@ export default function EducatorsClient() {
     setRegError("");
     setRegMsg("");
     try {
-      const allowRes = await fetch("/api/admin/educators", {
-        method: "POST",
+      const allowRes = await fetch("/api/admin/educator-registrations", {
+        method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          role: entry.role,
-          kind: "email",
-          value: entry.email,
-          fullName: entry.fullName,
-        }),
+        body: JSON.stringify({ id: entry.id, updatedAt: entry.updatedAt }),
       });
       const allowData = safeJson(await allowRes.text());
       if (!allowRes.ok) {
@@ -373,6 +393,11 @@ export default function EducatorsClient() {
                     <div className="text-base font-extrabold text-black">{entry.value}</div>
                   </div>
                   <div className="flex flex-wrap gap-2">
+                    {entry.role === "parent" && entry.kind === "email" && entry.active && (
+                      <Button variant="dark" disabled={saving} onClick={() => guardianReview(entry)}>
+                        {entry.guardianVerifiedAt ? "Suspend guardian" : "Verify guardian"}
+                      </Button>
+                    )}
                     <Button variant="ghost" disabled={saving} onClick={() => startEdit(entry)}>
                       Edit
                     </Button>
@@ -412,17 +437,7 @@ export default function EducatorsClient() {
         ) : (
           <div className="mt-4 grid gap-3">
             {registrations.map((entry) => {
-              const email = String(entry.email || "").trim().toLowerCase();
-              const domain = email.split("@")[1] || "";
-              const approved =
-                entries.some(
-                  (allow) =>
-                    allow.active &&
-                    allow.role === entry.role &&
-                    ((allow.kind === "email" && allow.value === email) ||
-                      (allow.kind === "domain" && allow.value === domain))
-                );
-
+              const approved = entry.approved;
               return (
                 <div
                   key={entry.id}
@@ -456,7 +471,7 @@ export default function EducatorsClient() {
                     <Button
                       variant="danger"
                       disabled={regSaving}
-                      onClick={() => deleteRegistration(entry.id)}
+                      onClick={() => deleteRegistration(entry)}
                     >
                       Remove
                     </Button>

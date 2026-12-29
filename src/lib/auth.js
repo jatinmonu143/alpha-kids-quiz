@@ -1,3 +1,5 @@
+import { issueAccountToken, tokenDigest, tokenEmail } from "@/lib/account-tokens";
+import { guardianVerified, consentPolicy } from "@/lib/family";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import { cookies } from "next/headers";
@@ -28,7 +30,9 @@ export async function verifyPassword(password, hash) {
 }
 
 export function isAdminEnvValid() {
-  return Boolean(process.env.ADMIN_USERNAME && process.env.ADMIN_PASSWORD);
+  const { ADMIN_USERNAME, ADMIN_PASSWORD, ADMIN_SESSION_SECRET, EDUCATOR_SESSION_SECRET } = process.env;
+  return Boolean(ADMIN_USERNAME && ADMIN_PASSWORD && ADMIN_SESSION_SECRET?.trim() &&
+    ADMIN_SESSION_SECRET !== ADMIN_PASSWORD && ADMIN_SESSION_SECRET !== EDUCATOR_SESSION_SECRET);
 }
 
 function emailDomain(email) {
@@ -36,7 +40,7 @@ function emailDomain(email) {
   return at.length === 2 ? at[1] : "";
 }
 
-function roleFromEntries(entries) {
+export function roleFromEntries(entries) {
   if (!entries?.length) return null;
   const teacher = entries.find((e) => e.role === "teacher");
   if (teacher) return "teacher";
@@ -75,29 +79,35 @@ export async function isEducatorAllowlistConfigured() {
   return count > 0;
 }
 
+const ADMIN_TTL = 12 * 60 * 60;
+
+function adminSignature(payload) {
+  const { ADMIN_USERNAME, ADMIN_PASSWORD, ADMIN_SESSION_SECRET } = process.env;
+  return crypto.createHmac("sha256", ADMIN_SESSION_SECRET)
+    .update(JSON.stringify(["admin", ADMIN_USERNAME, ADMIN_PASSWORD, payload]))
+    .digest("hex");
+}
+
 export async function isAdminRequest() {
-  const store = await getCookieStore();
-  const c = store.get(ADMIN_COOKIE)?.value;
-  if (!c) return false;
-  // Simple signed token: "<username>.<sig>"
-  const [u, sig] = c.split(".");
-  if (!u || !sig) return false;
-  const secret = process.env.ADMIN_PASSWORD || "dev";
-  const expected = crypto.createHmac("sha256", secret).update(u).digest("hex");
-  return u === process.env.ADMIN_USERNAME && sig === expected;
+  if (!isAdminEnvValid()) return false;
+  const token = (await getCookieStore()).get(ADMIN_COOKIE)?.value;
+  const match = /^(\d+)\.([a-f0-9]{32})\.([a-f0-9]{64})$/.exec(token || "");
+  if (!match || Number(match[1]) * 1000 <= Date.now()) return false;
+  const expected = adminSignature(`${match[1]}.${match[2]}`);
+  return crypto.timingSafeEqual(Buffer.from(match[3]), Buffer.from(expected));
 }
 
 export async function setAdminSession() {
+  if (!isAdminEnvValid()) throw new Error("Admin login is unavailable.");
   const store = await getCookieStore();
-  const username = process.env.ADMIN_USERNAME;
-  const secret = process.env.ADMIN_PASSWORD || "dev";
-  const sig = crypto.createHmac("sha256", secret).update(username).digest("hex");
-  store.set(ADMIN_COOKIE, `${username}.${sig}`, {
+  const expires = Math.floor(Date.now() / 1000) + ADMIN_TTL;
+  const payload = `${expires}.${crypto.randomBytes(16).toString("hex")}`;
+  store.set(ADMIN_COOKIE, `${payload}.${adminSignature(payload)}`, {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
     path: "/",
-    maxAge: 60 * 60 * 12,
+    maxAge: ADMIN_TTL,
   });
 }
 
@@ -106,36 +116,19 @@ export async function clearAdminSession() {
   store.set(ADMIN_COOKIE, "", { path: "/", maxAge: 0 });
 }
 
-function base64UrlEncode(input) {
-  return Buffer.from(String(input || ""))
-    .toString("base64")
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/g, "");
+export function isEducatorEnvValid() {
+  const { EDUCATOR_SESSION_SECRET, ADMIN_PASSWORD, ADMIN_SESSION_SECRET } = process.env;
+  return Boolean(EDUCATOR_SESSION_SECRET?.trim() && EDUCATOR_SESSION_SECRET !== ADMIN_PASSWORD &&
+    EDUCATOR_SESSION_SECRET !== ADMIN_SESSION_SECRET);
 }
 
-function base64UrlDecode(input) {
-  let value = String(input || "")
-    .replace(/-/g, "+")
-    .replace(/_/g, "/");
-  const pad = value.length % 4;
-  if (pad) value += "=".repeat(4 - pad);
-  try {
-    return Buffer.from(value, "base64").toString("utf8");
-  } catch (_) {
-    return "";
-  }
-}
+const EDUCATOR_TTL = 12 * 60 * 60;
 
-function getEducatorSessionSecret() {
-  return process.env.EDUCATOR_SESSION_SECRET || process.env.ADMIN_PASSWORD || "dev";
-}
-
-function signEducatorToken({ role, emailToken }) {
-  const secret = getEducatorSessionSecret();
+function signEducatorToken({ role, emailToken, expires }) {
+  const secret = process.env.EDUCATOR_SESSION_SECRET;
   return crypto
     .createHmac("sha256", secret)
-    .update(`${role}.${emailToken}`)
+    .update(`${role}.${emailToken}.${expires}`)
     .digest("hex");
 }
 
@@ -148,46 +141,57 @@ export async function setEducatorSession({ role, email }) {
   if (role !== "teacher" && role !== "parent") {
     throw new Error("Invalid educator role.");
   }
-  const emailToken = base64UrlEncode(String(email || "").trim().toLowerCase());
-  if (!emailToken) {
+  if (!isEducatorEnvValid()) throw new Error("Educator authentication is unavailable.");
+  if (!email?.trim()) {
     throw new Error("Educator email is missing.");
   }
   const store = await getCookieStore();
-  const sig = signEducatorToken({ role, emailToken });
-  store.set(EDUCATOR_COOKIE, `${role}.${emailToken}.${sig}`, {
+  // Opaque per-device handle keeps email out of the cookie and enables
+  // immediate revocation even for accounts approved by a domain rule.
+  const emailToken = await issueAccountToken(email, role, EDUCATOR_TTL);
+  const expires = Math.floor(Date.now() / 1000) + EDUCATOR_TTL;
+  const sig = signEducatorToken({ role, emailToken, expires });
+  store.set(EDUCATOR_COOKIE, `${role}.${emailToken}.${expires}.${sig}`, {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
     path: "/",
-    maxAge: 60 * 60 * 12,
+    maxAge: EDUCATOR_TTL,
   });
 }
 
 export async function getEducatorSession() {
+  if (!isEducatorEnvValid()) return null;
   const store = await getCookieStore();
   const c = store.get(EDUCATOR_COOKIE)?.value;
   if (!c) return null;
-  const [role, emailToken, sig] = c.split(".");
+  const [role, emailToken, expires, sig, extra] = c.split(".");
+  if (extra !== undefined || !/^\d+$/.test(expires) || Number(expires) * 1000 <= Date.now()) return null;
   if (!role || !emailToken || !sig) return null;
   if (role !== "teacher" && role !== "parent") return null;
-  const expected = signEducatorToken({ role, emailToken });
-  if (sig !== expected) return null;
-  const email = base64UrlDecode(emailToken).trim().toLowerCase();
+  const expected = signEducatorToken({ role, emailToken, expires });
+  if (!/^[a-f0-9]{64}$/.test(sig) || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
+  const email = await tokenEmail(emailToken, role);
   if (!email || !email.includes("@")) return null;
+  if (await getEducatorRoleForEmail(email) !== role) return null;
   return { role, email };
 }
 
 export async function clearEducatorSession() {
   const store = await getCookieStore();
+  const [role, token] = (store.get(EDUCATOR_COOKIE)?.value || "").split(".");
+  if ((role === "teacher" || role === "parent") && /^[a-f0-9]{64}$/.test(token)) {
+    await prisma.accountToken.deleteMany({ where: { digest: tokenDigest(token), purpose: role } });
+  }
   store.set(EDUCATOR_COOKIE, "", { path: "/", maxAge: 0 });
 }
 
-export async function setStudentSession(studentId) {
+export async function setStudentSession(studentId, db = prisma) {
   const store = await getCookieStore();
   const token = crypto.randomBytes(24).toString("hex");
   const expiresAt = new Date(Date.now() + 1000 * 60 * 60 * 24 * 14);
 
-  await prisma.session.create({
+  await db.session.create({
     data: {
       token,
       studentId,
@@ -226,7 +230,14 @@ export async function getCurrentStudent() {
     await prisma.session.delete({ where: { token } });
     return null;
   }
-  return session.student;
+  const student = session.student;
+  if (student.parentEmail && (!student.consentAt || student.consentPolicy !== consentPolicy ||
+      !await guardianVerified(student.parentEmail) ||
+      await getEducatorRoleForEmail(student.parentEmail) !== "parent")) {
+    await prisma.session.deleteMany({ where: { token } });
+    return null;
+  }
+  return student;
 }
 
 export { todayYMD };

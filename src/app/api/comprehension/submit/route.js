@@ -1,52 +1,44 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { todayYMD } from "@/lib/auth";
-import { pruneLeaderboard } from "@/lib/leaderboard";
+import { getCurrentStudent, todayYMD } from "@/lib/auth";
+import { recordAttempt } from "@/lib/gamification";
+import { gradeAnswers, passageQuestions, validRound } from "@/lib/mobile-quiz";
 import { trackServerEvent } from "@/lib/analytics-server";
 import { ANALYTICS_EVENTS } from "@/lib/analytics-events";
 
 export async function POST(req) {
   try {
     const body = await req.json().catch(() => ({}));
-    const name = String(body.name || "Player").trim().slice(0, 60) || "Player";
-    const subject = String(body.subject || "Reading").trim();
-    const parsedGrade = Number(body.grade);
-    const grade = Number.isFinite(parsedGrade) && parsedGrade >= 1 && parsedGrade <= 12
-      ? parsedGrade
-      : undefined;
-    const score = Math.max(0, Number(body.score || 0));
-    const total = Math.max(1, Number(body.total || 1));
-    const percent = Math.round((score / total) * 100);
-    const date = todayYMD();
+    const mobile = body.attemptId !== undefined || Array.isArray(body.answers);
+    const student = await getCurrentStudent();
+    if (mobile && !student) return NextResponse.json({ error: "Please sign in." }, { status: 401 });
+    if (typeof body.passageId !== "string" || (mobile && !validRound(body))) {
+      return NextResponse.json({ error: "Invalid passage attempt." }, { status: 400 });
+    }
+    const row = await prisma.readingPassage.findUnique({ where: { id: body.passageId, reviewState: "approved" } });
+    if (!row) return NextResponse.json({ error: "Passage not found." }, { status: 404 });
+    const questions = passageQuestions(row);
+    // The web player sends an object keyed by question ID and omits timeouts.
+    const answers = mobile ? body.answers : questions.map(({ id }) => ({
+      id, selected: body.answers?.[id] || null,
+    }));
+    const graded = gradeAnswers(answers, questions);
+    if (!graded || (mobile && body.grade !== row.grade)) {
+      return NextResponse.json({ error: "Invalid passage answers." }, { status: 400 });
+    }
 
-    await prisma.quizAttempt.create({
-      data: {
-        studentId: null,
-        name,
-        subject: `${subject} Comprehension`,
-        score,
-        total,
-        mode: "comprehension",
-        date,
-      },
+    const name = student?.name || String(body.name || "Player").trim().slice(0, 60) || "Player";
+    const saved = await recordAttempt({
+      student, name, subject: "Reading Comprehension", mode: "comprehension",
+      date: todayYMD(), ...graded, attemptId: body.attemptId,
     });
-
-    await prisma.leaderboard.create({
-      data: { studentName: name, score: percent, subject: `${subject} Comprehension` },
-    });
-    await pruneLeaderboard({ subject: `${subject} Comprehension`, keep: 20 });
-
-    await trackServerEvent(ANALYTICS_EVENTS.COMPREHENSION_COMPLETED, {
-      subject,
-      grade,
-      score,
-      total,
-      percent,
-      passage_id: body.passageId ? String(body.passageId) : undefined,
-    });
-
-    return NextResponse.json({ ok: true, percent });
-  } catch (e) {
-    return NextResponse.json({ error: e?.message || "Submit failed." }, { status: 500 });
+    if (!saved.replay) {
+      await trackServerEvent(ANALYTICS_EVENTS.COMPREHENSION_COMPLETED, {
+        subject: "Reading", grade: row.grade, ...graded, percent: saved.percent, passage_id: row.id,
+      });
+    }
+    return NextResponse.json({ ok: true, ...saved });
+  } catch {
+    return NextResponse.json({ error: "Submit failed." }, { status: 500 });
   }
 }

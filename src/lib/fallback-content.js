@@ -81,12 +81,12 @@ export function fallbackMathQuestions({ difficulty, count }) {
     const a = 2 + Math.floor(Math.random() * 30);
     const b = 2 + Math.floor(Math.random() * 20);
     const add = Math.random() > 0.5;
-    const correct = add ? a + b : Math.max(0, a - b);
-    const question = add ? `What is ${a} + ${b}?` : `What is ${a} - ${b}?`;
+    const correct = add ? a + b : Math.abs(a - b);
+    const question = add ? `What is ${a} + ${b}?` : `What is ${Math.max(a, b)} - ${Math.min(a, b)}?`;
     return makeMcq({
       question,
       correct: String(correct),
-      wrongs: [String(correct + 1), String(correct + 2), String(Math.max(0, correct - 1))],
+      wrongs: [String(correct + 1), String(correct + 2), String(correct ? correct - 1 : 3)],
     });
   }
 
@@ -99,7 +99,7 @@ export function fallbackMathQuestions({ difficulty, count }) {
       return makeMcq({
         question: `What is ${a} × ${b}?`,
         correct: String(correct),
-        wrongs: [String(correct + a), String(correct - b), String(correct + 2)],
+        wrongs: [String(correct + a), String(correct - b), String(correct + 1)],
       });
     }
     const correct = a;
@@ -119,7 +119,7 @@ export function fallbackMathQuestions({ difficulty, count }) {
     return makeMcq({
       question: `${kid} has ${apples} apples and gives ${gave} to a friend. How many apples are left?`,
       correct: String(correct),
-      wrongs: [String(correct + 1), String(correct + 2), String(Math.max(0, correct - 1))],
+      wrongs: [String(correct + 1), String(correct + 2), String(correct ? correct - 1 : 3)],
     });
   }
 
@@ -139,7 +139,6 @@ export function fallbackReadingPassages({ topic, count, questionCount }) {
   const places = ["the park", "the school library", "the science room", "the playground", "the town market"];
   const helpers = ["a teacher", "a friend", "a librarian", "a coach", "a neighbor"];
   const feelings = ["proud", "brave", "calm", "happy", "confident"];
-  const verbs = ["learns", "discovers", "notices", "remembers", "practices"];
   const endings = [
     "They smile and feel ready for the next day.",
     "They go home feeling proud of the effort.",
@@ -147,39 +146,19 @@ export function fallbackReadingPassages({ topic, count, questionCount }) {
     "They realize that practice makes things easier.",
   ];
 
-  function words(s) {
-    return String(s || "").trim().split(/\s+/).filter(Boolean).length;
-  }
-
   function makePassage({ kid, place, helper, feeling, t }) {
-    const topicText = t || "a small cat";
-    const base = [
+    // Keep every fact the questions depend on, even for a long topic.
+    const topicText = (t || "a small cat").split(/\s+/).slice(0, 45).join(" ");
+    return [
       `On a bright morning, ${kid} goes to ${place}.`,
-      `${kid} ${pick(verbs)} about ${topicText} in a simple story.`,
+      `There, ${kid} reads a short story about ${topicText}.`,
       `The story explains one important idea using easy examples.`,
       `At first, ${kid} feels unsure, but ${helper} gives a helpful tip.`,
+      `“Draw a picture of each part of the story, then tell it in your own words.”`,
       `${kid} tries again, and the idea starts to make sense.`,
       `Soon, ${kid} feels ${feeling} because learning is fun when you keep trying.`,
       pick(endings),
-    ];
-
-    // Build 80-150 word passage by taking 5-7 sentences.
-    let take = 5 + Math.floor(Math.random() * 3); // 5..7
-    let passage = base.slice(0, take).join(" ");
-    // If too short, append one more sentence.
-    if (words(passage) < 80 && take < base.length) passage = base.slice(0, take + 1).join(" ");
-    // If too long, trim sentences.
-    while (words(passage) > 150 && take > 4) {
-      take -= 1;
-      passage = base.slice(0, take).join(" ");
-    }
-
-    // As a final guard, add a gentle filler sentence if still short.
-    if (words(passage) < 80) {
-      passage += ` ${kid} reads slowly and thinks about each sentence.`;
-    }
-
-    return passage.trim();
+    ].join(" ");
   }
 
   function makeTitle(t) {

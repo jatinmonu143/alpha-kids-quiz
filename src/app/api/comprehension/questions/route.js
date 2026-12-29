@@ -11,7 +11,7 @@ export async function GET(req) {
     const grade = gradeRaw ? Math.max(1, Math.min(12, Number(gradeRaw))) : null;
     const count = Math.max(1, Math.min(25, Number(searchParams.get("count") || 10)));
 
-    const where = { subject };
+    const where = { subject, reviewState: "approved" };
     if (grade) where.grade = grade;
 
     // DB-agnostic random pick: take recent pool, then shuffle in memory.

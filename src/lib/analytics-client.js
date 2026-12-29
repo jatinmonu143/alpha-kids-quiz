@@ -7,7 +7,7 @@ function normalizeProperties(properties = {}) {
 }
 
 export function trackClientEvent(name, properties = {}) {
-  if (!name) return;
+  if (process.env.NEXT_PUBLIC_ENABLE_ANALYTICS !== "true" || !name) return;
 
   try {
     track(name, normalizeProperties(properties));

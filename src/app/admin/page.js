@@ -21,6 +21,10 @@ export default async function AdminHome() {
         </p>
       </div>
 
+      <div className="flex flex-wrap gap-3">
+        <Link href="/admin/review" className="rounded-xl bg-slate-900 px-5 py-3 font-bold text-white">Review content</Link>
+        <Link href="/admin/monitoring" className="justify-self-start rounded-xl bg-slate-900 px-5 py-3 font-bold text-white">Service monitoring</Link>
+      </div>
       <div className="grid gap-4 md:grid-cols-3">
         <Card className="p-6">
           <div className="text-2xl">🧩</div>
@@ -72,7 +76,7 @@ export default async function AdminHome() {
           <div className="text-2xl">👩‍🏫</div>
           <div className="mt-2 text-lg font-extrabold">Teacher/Parent Access</div>
           <p className="mt-1 text-sm text-slate-700">
-            Allowlist Google accounts for educator test creation.
+            Approve adult accounts and verify parents or guardians.
           </p>
           <Link href="/admin/educators" className="mt-4 inline-block">
             <Button variant="dark">Manage</Button>

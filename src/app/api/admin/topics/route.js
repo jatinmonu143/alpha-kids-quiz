@@ -108,6 +108,7 @@ export async function POST(req) {
 
     return NextResponse.json({ ok: true, topic });
   } catch (e) {
+    if (e.code === "P2002") return NextResponse.json({ error: "That topic slug is already in use." }, { status: 409 });
     return NextResponse.json({ error: e?.message || "Create failed." }, { status: 500 });
   }
 }
@@ -153,6 +154,7 @@ export async function PATCH(req) {
 
     return NextResponse.json({ ok: true, topic });
   } catch (e) {
+    if (e.code === "P2002") return NextResponse.json({ error: "That topic slug is already in use." }, { status: 409 });
     return NextResponse.json({ error: e?.message || "Update failed." }, { status: 500 });
   }
 }

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentStudent, todayYMD } from "@/lib/auth";
 import { normalizeQuestionFieldModes } from "@/lib/question-fields";
+import { dailyProgress } from "@/lib/gamification";
 import { cookies } from "next/headers";
 
 async function getCookieStore() {
@@ -10,9 +11,12 @@ async function getCookieStore() {
   return store;
 }
 
-export async function GET() {
+export async function GET(req) {
   try {
     const student = await getCurrentStudent();
+    if (!student && req?.url && new URL(req.url).searchParams.get("mobile") === "1") {
+      return NextResponse.json({ error: "Please sign in." }, { status: 401 });
+    }
     const date = todayYMD();
     const store = await getCookieStore();
     const guestDone = store.get(`daily_done_${date}`)?.value;
@@ -29,7 +33,7 @@ export async function GET() {
     let challenge = await prisma.dailyChallenge.findUnique({ where: { date } });
     if (!challenge) {
       const all = await prisma.question.findMany({
-        take: 50,
+        where: { reviewState: "approved" }, take: 50,
         orderBy: { createdAt: "desc" },
       });
       const pick = [...all].sort(() => Math.random() - 0.5).slice(0, 5);
@@ -40,8 +44,10 @@ export async function GET() {
         );
       }
 
-      challenge = await prisma.dailyChallenge.create({
-        data: {
+      challenge = await prisma.dailyChallenge.upsert({
+        where: { date },
+        update: { subject: "Mixed" },
+        create: {
           date,
           subject: "Mixed",
           questionIds: pick.map((q) => q.id),
@@ -50,11 +56,14 @@ export async function GET() {
     }
 
     const ids = Array.isArray(challenge.questionIds) ? challenge.questionIds : [];
-    const qs = await prisma.question.findMany({ where: { id: { in: ids } } });
+    const qs = await prisma.question.findMany({ where: { reviewState: "approved", id: { in: ids } } });
     const byId = new Map(qs.map((q) => [q.id, q]));
     const ordered = ids.map((id) => byId.get(id)).filter(Boolean);
 
     return NextResponse.json({
+      date,
+      prevTotal: existingAttempt?.total ?? null,
+      ...(student ? await dailyProgress(student.id, date) : {}),
       attempted: student ? Boolean(existingAttempt) : Boolean(guestDone),
       prevScore: student ? existingAttempt?.score || 0 : guestPrev,
       questions: ordered.map((q) => ({
@@ -71,7 +80,7 @@ export async function GET() {
         explanation: q.explanation,
         ...normalizeQuestionFieldModes(q),
       })),
-    });
+    }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (e) {
     return NextResponse.json(
       { error: e?.message || "Server error loading daily challenge." },

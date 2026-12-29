@@ -1,0 +1,6 @@
+# Copy to key.properties, set permissions to 600 and use your own upload key.
+# Relative paths resolve from mobile/android. Prefer an absolute path.
+storeFile=/absolute/path/to/alphakids-upload.p12
+keyAlias=alphakids-upload
+storePassword=
+keyPassword=

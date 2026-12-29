@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Card from "@/components/Card";
+import { generationResponse } from "@/lib/generation-response";
 import Button from "@/components/Button";
 import NumberStepper from "@/components/NumberStepper";
 // Subject is fixed to Reading for this page.
@@ -69,18 +70,8 @@ export default function AiReadingClient() {
           questionCount,
         }),
       });
-      const raw = await res.text();
-      let data = {};
-      try {
-        data = raw ? JSON.parse(raw) : {};
-      } catch (_) {
-        data = { error: raw || "Generation failed" };
-      }
-      if (!res.ok) {
-        const extra = data?.preview ? `\n\nPreview:\n${data.preview}` : "";
-        throw new Error((data?.error || "Generation failed") + extra);
-      }
-      setMsg(`Saved ${data.created} reading passage(s).` + (data.fallbackUsed ? " (Fallback mode used)" : ""));
+      const data = await generationResponse(res);
+      setMsg(`Saved ${data.created} reading passage(s). Approve in Review content before students can use this material.` + (data.fallbackUsed ? " (Fallback mode used)" : ""));
       await loadList();
     } catch (e) {
       setError(e.message);

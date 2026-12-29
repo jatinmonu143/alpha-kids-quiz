@@ -7,7 +7,7 @@ function normalizeProperties(properties = {}) {
 }
 
 export async function trackServerEvent(name, properties = {}) {
-  if (!name) return;
+  if (process.env.NEXT_PUBLIC_ENABLE_ANALYTICS !== "true" || !name) return;
 
   try {
     await track(name, normalizeProperties(properties));

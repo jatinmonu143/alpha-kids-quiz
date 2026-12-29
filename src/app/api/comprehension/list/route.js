@@ -11,7 +11,7 @@ export async function GET(req) {
     const take = Math.max(1, Math.min(50, Number(searchParams.get("take") || 20)));
 
     const passages = await prisma.readingPassage.findMany({
-      where: { subject, grade },
+      where: { subject, grade, reviewState: "approved" },
       orderBy: { createdAt: "desc" },
       take,
       select: {

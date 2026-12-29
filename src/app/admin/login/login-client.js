@@ -41,8 +41,7 @@ export default function AdminLoginClient() {
       <Card className="p-6">
         <h1 className="text-xl md:text-4xl font-extrabold tracking-tight">Admin Login</h1>
         <p className="max-w-2xl text-white/90 text-sm lg:text-lg">
-          Use: <span className="font-bold">jatin</span> /{" "}
-          <span className="font-bold">Jatin@123</span>
+          Sign in with your administrator account.
         </p>
         {error ? (
           <div className="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-rose-700 text-sm">

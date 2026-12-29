@@ -1,0 +1,4 @@
+// Copy to Signing.xcconfig and enter the Apple Developer team for this app.
+DEVELOPMENT_TEAM =
+// Xcode manages distribution signing at archive export by default.
+// For manual signing, supply a matching distribution profile on the build host.

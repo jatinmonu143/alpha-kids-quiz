@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Card from "@/components/Card";
+import { generationResponse } from "@/lib/generation-response";
 import Button from "@/components/Button";
 import NumberStepper from "@/components/NumberStepper";
 import { SUBJECT_PICKER_OPTIONS } from "@/lib/game";
@@ -26,16 +27,9 @@ export default function AiQuizGeneratorClient() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ subject, difficulty, age, grade, count }),
       });
-      const raw = await res.text();
-      let data = {};
-      try {
-        data = raw ? JSON.parse(raw) : {};
-      } catch (_) {
-        data = { error: raw || "Generation failed" };
-      }
-      if (!res.ok) throw new Error(data?.error || "Generation failed");
+      const data = await generationResponse(res);
       setMsg(
-        `Saved ${data.created} questions for ${subject}.` +
+        `Saved ${data.created} questions for ${subject}. Approve in Review content before students can use this material.` +
           (data.fallbackUsed ? " (Fallback mode used)" : "")
       );
     } catch (e) {

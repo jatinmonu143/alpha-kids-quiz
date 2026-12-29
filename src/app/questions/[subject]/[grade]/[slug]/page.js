@@ -4,9 +4,8 @@ import Card from "@/components/Card";
 import MathFieldDisplay from "@/components/MathFieldDisplay";
 import JsonLd from "@/components/JsonLd";
 import { prisma } from "@/lib/prisma";
+import { MIN_QUESTIONS } from "@/lib/public-topics";
 import { parseGradeSegment, slugToSubject, subjectToSlug } from "@/lib/seo";
-
-const MIN_QUESTIONS = 5;
 
 export async function generateMetadata({ params }) {
   const resolved = params && typeof params.then === "function" ? await params : params;
@@ -52,7 +51,7 @@ export default async function TopicQuestionsPage({ params }) {
   if (!topic) notFound();
 
   const questions = await prisma.question.findMany({
-    where: { topicId: topic.id },
+    where: { topicId: topic.id, reviewState: "approved" },
     orderBy: { createdAt: "asc" },
   });
 

@@ -1,12 +1,15 @@
+import { DELETE_COOKIE, DELETE_TTL, issueAccountToken } from "@/lib/account-tokens";
 import { NextResponse } from "next/server";
 import { consumeGoogleVerifier, googleOAuthUrls } from "@/lib/google-oauth";
-import { prisma } from "@/lib/prisma";
-import { setStudentSession } from "@/lib/auth";
-import { trackServerEvent } from "@/lib/analytics-server";
-import { ANALYTICS_EVENTS } from "@/lib/analytics-events";
+import { signInGoogleStudent } from "@/lib/student-google";
 
 export async function GET(req) {
   const { baseUrl, redirectUri } = googleOAuthUrls(req, "student");
+  const state = new URL(req.url).searchParams.get("state") || "";
+  const deleting = state.startsWith("delete.");
+  const failure = (error) => NextResponse.redirect(deleting
+    ? `${baseUrl}/delete-account?error=verification`
+    : `${baseUrl}/login?error=${encodeURIComponent(error)}`);
   try {
     const clientId = process.env.GOOGLE_CLIENT_ID;
     const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
@@ -19,14 +22,13 @@ export async function GET(req) {
 
     const url = new URL(req.url);
     const code = url.searchParams.get("code") || "";
-    const state = url.searchParams.get("state") || "";
     const error = url.searchParams.get("error");
-    if (error) return NextResponse.redirect(`${baseUrl}/login?error=${encodeURIComponent(error)}`);
-    if (!code || !state) return NextResponse.redirect(`${baseUrl}/login?error=missing_code`);
+    if (error) return failure("cancelled");
+    if (!code || !state) return failure("missing_code");
 
     const verifier = await consumeGoogleVerifier("student", state);
     if (!verifier) {
-      return NextResponse.redirect(`${baseUrl}/login?error=invalid_state`);
+      return failure("invalid_state");
     }
 
     const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
@@ -49,13 +51,11 @@ export async function GET(req) {
       token = { error: tokenText };
     }
     if (!tokenRes.ok) {
-      return NextResponse.redirect(
-        `${baseUrl}/login?error=${encodeURIComponent(token?.error_description || "token_exchange_failed")}`
-      );
+      return failure("token_exchange_failed");
     }
 
     const accessToken = String(token?.access_token || "");
-    if (!accessToken) return NextResponse.redirect(`${baseUrl}/login?error=missing_access_token`);
+    if (!accessToken) return failure("missing_access_token");
 
     const profileRes = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
       headers: { Authorization: `Bearer ${accessToken}` },
@@ -68,31 +68,27 @@ export async function GET(req) {
       profile = { error: profileText };
     }
     if (!profileRes.ok) {
-      return NextResponse.redirect(`${baseUrl}/login?error=profile_fetch_failed`);
+      return failure("profile_fetch_failed");
     }
 
-    const email = String(profile?.email || "").trim().toLowerCase();
-    const name = String(profile?.name || profile?.given_name || "Student").trim().slice(0, 60);
-    if (!email) return NextResponse.redirect(`${baseUrl}/login?error=missing_email`);
-
-    const existingStudent = await prisma.student.findUnique({
-      where: { email },
-      select: { id: true },
-    });
-
-    const student = await prisma.student.upsert({
-      where: { email },
-      update: { name },
-      create: { email, name, password: null },
-    });
-
-    await setStudentSession(student.id);
-    await trackServerEvent(ANALYTICS_EVENTS.STUDENT_LOGIN_SUCCESS, {
-      provider: "google",
-      is_new_account: !existingStudent,
-    });
+    if (!profile?.email?.trim() || profile.email_verified !== true) {
+      return failure("missing_email");
+    }
+    // The state (including its intent) was checked against the HttpOnly cookie.
+    // Verification neither creates an account nor deletes anything on GET.
+    if (deleting) {
+      const token = await issueAccountToken(profile.email, "delete", DELETE_TTL);
+      const response = NextResponse.redirect(`${baseUrl}/delete-account`);
+      response.headers.set("Cache-Control", "private, no-store");
+      response.cookies.set(DELETE_COOKIE, token, {
+        path: "/", httpOnly: true, sameSite: "lax",
+        secure: process.env.NODE_ENV === "production", maxAge: DELETE_TTL,
+      });
+      return response;
+    }
+    await signInGoogleStudent(profile);
     return NextResponse.redirect(`${baseUrl}/`);
   } catch (_) {
-    return NextResponse.redirect(`${baseUrl}/login?error=server_error`);
+    return failure("server_error");
   }
 }

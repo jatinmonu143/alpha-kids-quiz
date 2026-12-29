@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { normalizeQuestionFieldModes } from "@/lib/question-fields";
+import { testQuestions, testFields } from "@/lib/tests";
 
 export async function GET(_req, { params }) {
   try {
@@ -14,34 +14,17 @@ export async function GET(_req, { params }) {
       return NextResponse.json({ error: "Invalid test code." }, { status: 400 });
     }
 
-    const test = await prisma.test.findUnique({ where: { accessCode: digits } });
-    if (!test) return NextResponse.json({ error: "Test not found." }, { status: 404 });
-
-    const ids = Array.isArray(test.questionIds) ? test.questionIds : [];
-    const questions = await prisma.question.findMany({ where: { id: { in: ids } } });
-    const byId = new Map(questions.map((q) => [q.id, q]));
-    const ordered = ids.map((id) => byId.get(id)).filter(Boolean);
-
-    return NextResponse.json({
-      test: {
-        title: test.title,
-        term: test.term,
-        subject: test.subject,
-        grade: test.grade,
-        difficulty: test.difficulty,
-      },
-      questions: ordered.map((q) => ({
-        id: q.id,
-        question: q.question,
-        optionA: q.optionA,
-        optionB: q.optionB,
-        optionC: q.optionC,
-        optionD: q.optionD,
-        correctAnswer: q.correctAnswer,
-        ...normalizeQuestionFieldModes(q),
-      })),
+    const test = await prisma.test.findUnique({
+      where: { accessCode: digits }, select: { ...testFields, questionIds: true },
     });
-  } catch (e) {
-    return NextResponse.json({ error: e?.message || "Server error." }, { status: 500 });
+    if (!test) return NextResponse.json({ error: "Test not found." }, { status: 404 });
+    const { questionIds, ...details } = test;
+    const questions = await testQuestions(test, { forPlay: true });
+    if (!questions.length || questions.length !== questionIds.length) {
+      return NextResponse.json({ error: "Test questions unavailable." }, { status: 409 });
+    }
+    return NextResponse.json({ test: details, questions }, { headers: { "Cache-Control": "no-store" } });
+  } catch {
+    return NextResponse.json({ error: "Test unavailable." }, { status: 500 });
   }
 }

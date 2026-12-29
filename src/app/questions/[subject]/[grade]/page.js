@@ -3,9 +3,8 @@ import { notFound } from "next/navigation";
 import Card from "@/components/Card";
 import JsonLd from "@/components/JsonLd";
 import { prisma } from "@/lib/prisma";
+import { listedTopics } from "@/lib/public-topics";
 import { parseGradeSegment, slugToSubject, subjectToSlug, topicPath } from "@/lib/seo";
-
-const MIN_QUESTIONS = 5;
 
 export async function generateMetadata({ params }) {
   const resolved = params && typeof params.then === "function" ? await params : params;
@@ -27,16 +26,7 @@ export default async function GradeQuestionsPage({ params }) {
   if (!subject || !grade) notFound();
 
   const baseUrl = process.env.NEXT_PUBLIC_SITE_URL;
-  let topics = [];
-  if (prisma?.topic) {
-    topics = await prisma.topic.findMany({
-      where: { subject, grade, published: true },
-      include: { _count: { select: { questions: true } } },
-      orderBy: [{ sortOrder: "asc" }, { title: "asc" }],
-    });
-  }
-
-  const visible = topics.filter((t) => t._count.questions >= MIN_QUESTIONS);
+  const visible = prisma?.topic ? await listedTopics(prisma, subject, grade) : [];
 
   return (
     <div className="grid gap-6">
@@ -116,7 +106,7 @@ export default async function GradeQuestionsPage({ params }) {
         <div className="grid gap-4 md:grid-cols-2">
           {visible.map((topic) => (
             <Link
-              key={topic.id}
+              key={topic.slug}
               href={topicPath(subject, grade, topic.slug)}
             >
               <Card className="p-6">

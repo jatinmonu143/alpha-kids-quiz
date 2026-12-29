@@ -1,35 +1,31 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentStudent, todayYMD } from "@/lib/auth";
-import { computeLevel } from "@/lib/game";
-import { awardBadgesForStudent } from "@/lib/gamification";
-import { pruneLeaderboard } from "@/lib/leaderboard";
-import { checkRateLimit, getClientIp } from "@/lib/ratelimit";
+import { gradeMobileQuiz } from "@/lib/mobile-quiz";
+import { recordAttempt } from "@/lib/gamification";
 import { trackServerEvent } from "@/lib/analytics-server";
 import { ANALYTICS_EVENTS } from "@/lib/analytics-events";
 
 export async function POST(req) {
   try {
-    const ip = getClientIp(req);
-    const rl = await checkRateLimit({
-      key: `rl:quiz_submit:${ip}`,
-      limit: 20,
-      windowSeconds: 5 * 60,
-    });
-    if (!rl.allowed) {
-      const retryAfter = Math.max(1, Math.ceil((rl.reset - Date.now()) / 1000));
-      return NextResponse.json(
-        { error: "Too many submissions. Please wait and try again.", retryAfterSeconds: retryAfter },
-        { status: 429, headers: { "Retry-After": String(retryAfter) } }
-      );
-    }
-
     const body = await req.json().catch(() => ({}));
+    const student = await getCurrentStudent();
+    const mobile = body.answers !== undefined || body.attemptId !== undefined;
+    if (mobile && !student) {
+      return NextResponse.json({ error: "Sign in again to save this quiz." }, { status: 401 });
+    }
+    const graded = mobile ? await gradeMobileQuiz(body, prisma.question) : null;
+    if (mobile && !graded) {
+      return NextResponse.json({ error: "Invalid quiz answers." }, { status: 400 });
+    }
     const rawName = String(body.name || "").trim();
     const subject = (body.subject || "Math").trim();
-    const score = Math.max(0, Number(body.score || 0));
-    const total = Math.max(1, Number(body.total || 1));
-    const mode = body.mode === "daily" ? "daily" : "quiz";
+    const score = graded?.score ?? Math.max(0, Number(body.score || 0));
+    const total = graded?.total ?? Math.max(1, Number(body.total || 1));
+    const mode = "quiz";
+    if (!Number.isSafeInteger(score) || !Number.isSafeInteger(total) || score > total || total > 25) {
+      return NextResponse.json({ error: "Invalid score." }, { status: 400 });
+    }
     const parsedGrade = Number(body.grade);
     const grade =
       Number.isFinite(parsedGrade) && parsedGrade >= 1 && parsedGrade <= 12 ? parsedGrade : undefined;
@@ -38,7 +34,6 @@ export async function POST(req) {
     const date = todayYMD();
     const percent = Math.round((score / total) * 100);
 
-    const student = await getCurrentStudent();
     const name = (student?.name || rawName).trim().slice(0, 60);
     if (!name) {
       return NextResponse.json(
@@ -47,35 +42,10 @@ export async function POST(req) {
       );
     }
 
-    await prisma.quizAttempt.create({
-      data: {
-        studentId: student?.id || null,
-        name,
-        subject,
-        score,
-        total,
-        mode,
-        date,
-      },
+    const saved = await recordAttempt({
+      student, name, subject, score, total, mode, date, attemptId: body.attemptId,
     });
-
-    if (percent >= 70) {
-      await prisma.leaderboard.create({
-        data: { studentName: name, score: percent, subject },
-      });
-      await pruneLeaderboard({ subject, keep: 20 });
-    }
-
-    if (student) {
-      const starsEarned = score * 10;
-      const newStars = student.stars + starsEarned;
-      const newLevel = computeLevel(newStars);
-      await prisma.student.update({
-        where: { id: student.id },
-        data: { stars: newStars, level: newLevel },
-      });
-      await awardBadgesForStudent({ studentId: student.id, subject, percent });
-    }
+    if (saved.replay) return NextResponse.json({ ok: true, ...saved });
 
     await trackServerEvent(ANALYTICS_EVENTS.QUIZ_COMPLETED, {
       subject,
@@ -89,7 +59,7 @@ export async function POST(req) {
       mode,
     });
 
-    return NextResponse.json({ ok: true, percent });
+    return NextResponse.json({ ok: true, ...saved });
   } catch (e) {
     return NextResponse.json(
       { error: e?.message || "Server error submitting quiz." },

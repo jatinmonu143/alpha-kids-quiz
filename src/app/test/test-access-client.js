@@ -23,8 +23,10 @@ export default function TestAccessClient() {
       setError("Please enter an 8-digit test code.");
       return;
     }
-    const qs = new URLSearchParams({ name: name || "Student" });
-    window.location.href = `/test/${trimmed}?${qs.toString()}`;
+    try {
+      sessionStorage.setItem(`test-player-${trimmed}`, name.trim().slice(0, 60) || "Student");
+    } catch { /* Private browsing can block storage. */ }
+    window.location.href = `/test/${trimmed}`;
   }
 
   return (

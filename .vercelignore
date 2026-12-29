@@ -1,0 +1,25 @@
+# Use the production environment configured on Vercel.
+.env
+.env.*
+**/.env
+**/.env.*
+**/*.db
+**/*.db-*
+**/*.sqlite*
+**/client_secret*.json
+**/*.p12
+**/*.pem
+**/*.key
+
+# Only skip these root folders. Next.js routes also use "mobile" and "tests".
+/mobile/**
+/tests/**
+dev.db
+prisma/dev.db
+**/.DS_Store
+**/*.p8
+**/*.jks
+**/*.keystore
+**/key.properties
+**/client_*.apps.googleusercontent.com.plist
+**/*.mobileprovision

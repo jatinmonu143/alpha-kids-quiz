@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Card from "@/components/Card";
+import { generationResponse } from "@/lib/generation-response";
 import Button from "@/components/Button";
 import NumberStepper from "@/components/NumberStepper";
 
@@ -24,15 +25,8 @@ export default function AiMathClient() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ difficulty, age, grade, count }),
       });
-      const raw = await res.text();
-      let data = {};
-      try {
-        data = raw ? JSON.parse(raw) : {};
-      } catch (_) {
-        data = { error: raw || "Generation failed" };
-      }
-      if (!res.ok) throw new Error(data?.error || "Generation failed");
-      setMsg(`Saved ${data.created} math question(s).` + (data.fallbackUsed ? " (Fallback mode used)" : ""));
+      const data = await generationResponse(res);
+      setMsg(`Saved ${data.created} math question(s). Approve in Review content before students can use this material.` + (data.fallbackUsed ? " (Fallback mode used)" : ""));
     } catch (e) {
       setError(e.message);
     } finally {

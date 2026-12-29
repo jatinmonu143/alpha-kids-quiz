@@ -19,9 +19,19 @@ model Student {
   level     Int      @default(1)
   createdAt DateTime @default(now())
 
+  parentEmail   String?
+  profileCode   String?   @unique
+  consentAt     DateTime?
+  consentPolicy String?
+  pinFailures   Int       @default(0)
+  lockedUntil   DateTime?
+
+  @@index([parentEmail])
   attempts  QuizAttempt[]
   badges    StudentBadge[]
   sessions  Session[]
+  testSubmissions TestSubmission[]
+  scores    Leaderboard[]
 }
 
 model Question {
@@ -47,6 +57,11 @@ model Question {
   topicId String?
   topic   Topic?  @relation(fields: [topicId], references: [id], onDelete: SetNull)
 
+  reviewState  String   @default("approved")
+  revision     Int      @default(0)
+  reports      String[] @default([])
+
+  @@index([reviewState, createdAt])
   @@index([topicId])
 }
 
@@ -82,15 +97,33 @@ model ReadingPassage {
   title     String
   passage   String
   questions Json
+  reviewState  String   @default("approved")
+  revision     Int      @default(0)
+  reports      String[] @default([])
+
+  @@index([reviewState, createdAt])
   createdAt DateTime @default(now())
 }
 
 model Leaderboard {
   id          String   @id @default(cuid())
-  studentName String
+  studentId   String?
+  student     Student? @relation(fields: [studentId], references: [id], onDelete: Cascade)
   score       Int
   subject     String
   createdAt   DateTime @default(now())
+
+  @@index([studentId])
+}
+
+model AccountToken {
+  digest    String   @id
+  email     String
+  purpose   String
+  expiresAt DateTime
+
+  @@index([email])
+  @@index([expiresAt])
 }
 
 model DailyChallenge {
@@ -121,7 +154,10 @@ model Test {
   questionIds Json
   createdAt  DateTime @default(now())
 
+  creatorEmail String?
   submissions TestSubmission[]
+
+  @@index([creatorEmail, createdAt])
 }
 
 model TestSubmission {
@@ -133,9 +169,13 @@ model TestSubmission {
   answers   Json
   createdAt DateTime @default(now())
 
+  review    Json?
+  studentId String?
+  student   Student? @relation(fields: [studentId], references: [id], onDelete: Cascade)
   test Test @relation(fields: [testId], references: [id], onDelete: Cascade)
 
   @@index([testId, createdAt])
+  @@index([studentId, createdAt])
 }
 
 model StudentBadge {
@@ -161,7 +201,7 @@ model QuizAttempt {
   date      String   // YYYY-MM-DD (for daily uniqueness)
   createdAt DateTime @default(now())
 
-  student Student? @relation(fields: [studentId], references: [id], onDelete: SetNull)
+  student Student? @relation(fields: [studentId], references: [id], onDelete: Cascade)
 
   @@index([date, mode, studentId])
 }
@@ -186,6 +226,8 @@ model EducatorAllowlist {
   active    Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  guardianVerifiedAt DateTime?
 
   @@unique([kind, value, role])
   @@index([role, kind, value])
@@ -218,4 +260,23 @@ model EducatorDailyUsage {
 
   @@unique([email, date])
   @@index([date, email])
+}
+
+// Only coarse operational counters. No message text, traces or user IDs.
+model OperationalMetric {
+  day      String
+  event    String
+  platform String
+  area     String
+  count    Int @default(0)
+
+  @@id([day, event, platform, area])
+}
+
+model RateLimitBucket {
+  id        String   @id
+  count     Int
+  expiresAt DateTime
+
+  @@index([expiresAt])
 }

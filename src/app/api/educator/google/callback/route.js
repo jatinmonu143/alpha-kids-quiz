@@ -80,7 +80,7 @@ export async function GET(req) {
     }
 
     const email = String(profile?.email || "").trim().toLowerCase();
-    if (!email) return NextResponse.redirect(`${baseUrl}/educator/login?error=missing_email`);
+    if (!email || profile.email_verified !== true) return NextResponse.redirect(`${baseUrl}/educator/login?error=missing_email`);
 
     let role = null;
     try {

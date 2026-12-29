@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { testSettings, validateSelection } from "@/lib/create-test";
 import { isAdminRequest } from "@/lib/auth";
 
 async function unwrapParams(params) {
@@ -43,6 +44,10 @@ export async function GET(req, { params }) {
     const byId = new Map(questions.map((q) => [q.id, q]));
     const ordered = ids.map((qid) => byId.get(qid)).filter(Boolean);
 
+    if (searchParams.get("pool") === "0") {
+      return NextResponse.json({ test, questions: ordered }, { headers: { "Cache-Control": "private, no-store" } });
+    }
+
     // Provide a pool of questions for picking/replacing.
     const where =
       test.difficulty === "Mixed"
@@ -71,30 +76,15 @@ export async function PUT(req, { params }) {
     const id = resolvedParams?.id;
     if (!id) return NextResponse.json({ error: "Missing id" }, { status: 400 });
 
-    const body = await req.json().catch(() => ({}));
-    const term = String(body.term || "").trim();
-    const title = String(body.title || "").trim();
-    const subject = String(body.subject || "").trim();
-    const grade = Math.max(1, Math.min(12, Number(body.grade || 4)));
-    const difficulty = String(body.difficulty || "Mixed").trim();
-
-    const questionIds = Array.isArray(body.questionIds) ? body.questionIds : null;
-    const cleanedIds = questionIds
-      ? questionIds.map((x) => String(x).trim()).filter(Boolean)
-      : null;
-
-    const updated = await prisma.test.update({
-      where: { id },
-      data: {
-        ...(term ? { term } : {}),
-        ...(title ? { title } : {}),
-        ...(subject ? { subject } : {}),
-        grade,
-        difficulty,
-        ...(cleanedIds ? { questionIds: cleanedIds } : {}),
-      },
-    });
-
+    const body = await req.json().catch(() => null);
+    const current = await prisma.test.findUnique({ where: { id } });
+    if (!current) return NextResponse.json({ error: "Test not found." }, { status: 404 });
+    const settings = body && testSettings({ ...current, ...body });
+    if (!settings) return NextResponse.json({ error: "Check your test settings." }, { status: 400 });
+    const questionIds = body.questionIds === undefined ? current.questionIds : body.questionIds;
+    const error = await validateSelection(questionIds, settings);
+    if (error) return NextResponse.json({ error }, { status: 400 });
+    const updated = await prisma.test.update({ where: { id }, data: { ...settings, questionIds } });
     return NextResponse.json({ ok: true, test: updated });
   } catch (e) {
     return NextResponse.json({ error: e?.message || "Update failed." }, { status: 500 });

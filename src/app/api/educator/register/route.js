@@ -59,7 +59,7 @@ export async function POST(req) {
 
     const registration = await prisma.educatorRegistration.upsert({
       where: { email },
-      update: { fullName, mobile, role },
+      update: { fullName, mobile, role, status: "pending", approvedAt: null },
       create: { fullName, mobile, role, email },
       select: { id: true, fullName: true, mobile: true, email: true, role: true },
     });

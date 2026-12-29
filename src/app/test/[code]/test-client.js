@@ -1,21 +1,22 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useParams, useSearchParams } from "next/navigation";
+import { useParams } from "next/navigation";
 import confetti from "canvas-confetti";
 import Card from "@/components/Card";
 import Button from "@/components/Button";
 import MathFieldDisplay from "@/components/MathFieldDisplay";
 import { getQuestionOption } from "@/lib/question-fields";
 import { resultMessage } from "@/lib/game";
-import { bindAudioUnlock, playSound } from "@/lib/sound";
 import { trackClientEvent } from "@/lib/analytics-client";
 import { ANALYTICS_EVENTS } from "@/lib/analytics-events";
 
 export default function TestClient() {
   const { code } = useParams();
-  const sp = useSearchParams();
-  const playerName = sp.get("name") || "Student";
+  const [playerName, setPlayerName] = useState("Student");
+  const attempt = useRef("");
+  const advancing = useRef(null);
+  const saving = useRef(false);
 
   const timerSeconds = Number(process.env.NEXT_PUBLIC_QUIZ_TIMER_SECONDS || 20) || 20;
   const [seconds, setSeconds] = useState(timerSeconds);
@@ -24,10 +25,11 @@ export default function TestClient() {
   const [test, setTest] = useState(null);
   const [questions, setQuestions] = useState([]);
   const [idx, setIdx] = useState(0);
+  const [review, setReview] = useState([]);
   const [score, setScore] = useState(0);
   const [locked, setLocked] = useState(false);
   const [selected, setSelected] = useState("");
-  const [stage, setStage] = useState("play"); // play | result
+  const [stage, setStage] = useState("loading");
   const answersRef = useRef({});
   const tickRef = useRef(null);
 
@@ -48,6 +50,15 @@ export default function TestClient() {
         data = { error: raw || "Failed" };
       }
       if (!res.ok) throw new Error(data?.error || "Failed to load test");
+      let player = "Student";
+      try {
+        player = sessionStorage.getItem(`test-player-${code}`) || player;
+        sessionStorage.removeItem(`test-player-${code}`);
+      } catch { /* Use a neutral guest name if storage is blocked. */ }
+      setPlayerName(player);
+      attempt.current = Array.from(crypto.getRandomValues(new Uint8Array(16)),
+        (byte) => byte.toString(16).padStart(2, "0")).join("");
+      answersRef.current = {};
       setTest(data.test);
       const nextQuestions = data.questions || [];
       setQuestions(nextQuestions);
@@ -57,7 +68,7 @@ export default function TestClient() {
         code_length: String(code || "").length,
         question_count: nextQuestions.length,
         timer_seconds: timerSeconds,
-        player_name_present: Boolean(String(playerName || "").trim()),
+        player_name_present: player !== "Student",
       });
       setStage("play");
     } catch (e) {
@@ -73,7 +84,7 @@ export default function TestClient() {
   }, [code]);
 
   useEffect(() => {
-    bindAudioUnlock();
+    return () => clearTimeout(advancing.current);
   }, []);
 
   useEffect(() => {
@@ -92,71 +103,58 @@ export default function TestClient() {
     clearInterval(tickRef.current);
     if (!locked) {
       setLocked(true);
-      trackClientEvent(ANALYTICS_EVENTS.TEST_ANSWERED, {
-        code_length: String(code || "").length,
-        question_id: current?.id ? String(current.id) : undefined,
-        question_index: idx + 1,
-        question_count: total,
-        selected_option: "",
-        correct: false,
-        answer_source: "timeout",
-        time_remaining: 0,
-      });
-      setTimeout(nextQuestion, 450);
+      answersRef.current[current.id] = null;
+      advancing.current = setTimeout(nextQuestion, 450);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [seconds, stage]);
 
   function checkAnswer(choice) {
-    if (locked) return;
+    if (locked || seconds <= 0) return;
+    clearInterval(tickRef.current);
     setLocked(true);
     setSelected(choice);
     answersRef.current[current.id] = choice;
-    const correct = (current?.correctAnswer || "").toUpperCase();
-    const isCorrect = choice === correct;
-    trackClientEvent(ANALYTICS_EVENTS.TEST_ANSWERED, {
-      code_length: String(code || "").length,
-      question_id: current?.id ? String(current.id) : undefined,
-      question_index: idx + 1,
-      question_count: total,
-      selected_option: choice,
-      correct: isCorrect,
-      answer_source: "tap",
-      time_remaining: seconds,
-    });
-    if (isCorrect) {
-      setScore((s) => s + 1);
-      playSound("/sounds/correct.mp3");
-      confetti({ particleCount: 90, spread: 70, origin: { y: 0.7 } });
-    } else {
-      playSound("/sounds/wrong.mp3");
-    }
-    setTimeout(nextQuestion, 650);
+    advancing.current = setTimeout(nextQuestion, 650);
   }
 
   async function nextQuestion() {
+    clearTimeout(advancing.current);
     if (idx + 1 < total) {
-      setIdx((i) => i + 1);
+      setIdx(idx + 1);
       return;
     }
-
+    if (saving.current) return;
+    saving.current = true;
     clearInterval(tickRef.current);
-    setStage("result");
-
+    setError("");
+    setStage("saving");
     try {
-      await fetch(`/api/tests/${code}/submit`, {
+      const res = await fetch(`/api/tests/${code}/submit`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          name: playerName,
-          score,
-          total,
-          answers: answersRef.current,
+          name: playerName, attemptId: attempt.current, answers: answersRef.current,
         }),
       });
-    } catch (_) {}
+      const result = await res.json();
+      if (!res.ok || result.ok !== true || result.total !== total ||
+          !Number.isInteger(result.score) || result.score < 0 || result.score > total) {
+        throw new Error(result.error || "Could not confirm your score.");
+      }
+      setScore(result.score);
+      setReview(Array.isArray(result.review) ? result.review : []);
+      setStage("result");
+      if (result.score / total >= 0.7) confetti({ particleCount: 90, spread: 70 });
+    } catch (e) {
+      setStage("retry");
+      setError(e instanceof SyntaxError ? "Could not confirm your score." : e.message);
+    } finally {
+      saving.current = false;
+    }
   }
 
+  if (stage === "saving") return <Card className="p-6" role="status">Submitting your answers…</Card>;
   if (loading) {
     return <div className="text-white font-extrabold text-2xl">Loading test...</div>;
   }
@@ -164,7 +162,8 @@ export default function TestClient() {
     return (
       <Card className="p-6">
         <div className="text-rose-700 font-extrabold">Error</div>
-        <div className="text-slate-700">{error}</div>
+        <div role="alert">{error}</div>
+        {stage === "retry" && <Button variant="dark" className="mt-4" onClick={nextQuestion}>Retry submission</Button>}
       </Card>
     );
   }
@@ -192,6 +191,22 @@ export default function TestClient() {
             </Button>
           </div>
         </Card>
+        {review.length > 0 && <Card className="grid gap-3 p-6">
+          <h2 className="text-xl font-extrabold">Review</h2>
+          {review.map((question, index) => {
+            const answer = answersRef.current[question.id];
+            const correct = getQuestionOption(question, question.correctAnswer);
+            return (
+              <section key={question.id} className="grid gap-2 rounded-xl bg-white/90 p-4 text-slate-900">
+                <h3 className="font-bold">Question {index + 1} · {answer === question.correctAnswer ? "Correct" : answer ? "Incorrect" : "Skipped"}</h3>
+                <MathFieldDisplay value={question.question} mode={question.questionMode} />
+                <p>Your choice {answer || "–"} · Correct choice {question.correctAnswer}</p>
+                <MathFieldDisplay value={correct.value} mode={correct.mode} />
+                {question.explanation && <MathFieldDisplay value={question.explanation} mode={question.explanationMode} />}
+              </section>
+            );
+          })}
+        </Card>}
       </div>
     );
   }
@@ -209,7 +224,7 @@ export default function TestClient() {
 
       <Card className="p-6">
         <div className="text-sm font-bold text-white">
-          Question {idx + 1}/{total}
+          Question {idx + 1}/{total} · Scored after submission
         </div>
         <MathFieldDisplay
           value={current?.question || ""}
@@ -225,15 +240,9 @@ export default function TestClient() {
             ["C", getQuestionOption(current, "C")],
             ["D", getQuestionOption(current, "D")],
           ].map(([key, option]) => {
-            const correct = (current?.correctAnswer || "").toUpperCase();
-            const isSelected = selected === key;
-            const isCorrect = correct === key;
-            const tint =
-              locked && isCorrect
-                ? "border-emerald-300 bg-emerald-50"
-                : locked && isSelected && !isCorrect
-                  ? "border-rose-300 bg-rose-50"
-                  : "border-white/60 bg-white/60 hover:bg-white/80";
+            const tint = locked && selected === key
+              ? "border-indigo-600 bg-indigo-100"
+              : "border-white/60 bg-white/60 hover:bg-white/80";
             return (
               <button
                 key={key}

@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import Card from "@/components/Card";
 import MathFieldDisplay from "@/components/MathFieldDisplay";
-import { isEducatorRequest } from "@/lib/auth";
+import { getEducatorSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -13,11 +13,12 @@ export const metadata = {
 };
 
 export default async function EducatorTestViewPage({ params }) {
-  if (!(await isEducatorRequest())) redirect("/educator/login");
+  const educator = await getEducatorSession();
+  if (!educator) redirect("/educator/login");
   const resolvedParams = params && typeof params.then === "function" ? await params : params;
   const id = resolvedParams?.id;
   if (!id) redirect("/educator/tests/new");
-  const test = await prisma.test.findUnique({ where: { id } });
+  const test = await prisma.test.findFirst({ where: { id, creatorEmail: educator.email } });
   if (!test) redirect("/educator/tests/new");
 
   const ids = Array.isArray(test.questionIds) ? test.questionIds : [];
@@ -25,6 +26,7 @@ export default async function EducatorTestViewPage({ params }) {
   const byId = new Map(questions.map((q) => [q.id, q]));
   const ordered = ids.map((qid) => byId.get(qid)).filter(Boolean);
 
+  const ready = ordered.length > 0 && ordered.length === ids.length && ordered.every(q => q.reviewState === "approved");
   return (
     <div className="grid gap-6">
       <div className="text-white">
@@ -35,13 +37,14 @@ export default async function EducatorTestViewPage({ params }) {
       </div>
 
       <Card className="p-6">
-        <div>
+        {ready ? <div>
           <div className="text-sm font-bold text-white">Access Code</div>
           <div className="mt-1 font-mono text-3xl font-extrabold">{test.accessCode}</div>
+          <a className="break-all font-bold underline" href={`/test/${test.accessCode}`}>Test link · /test/{test.accessCode}</a>
           <div className="mt-1 text-sm text-gray-100">
             Students go to <span className="font-mono">/test</span> and enter this code.
           </div>
-        </div>
+        </div> : <p className="font-bold">An administrator must approve all questions before students can join.</p>}
       </Card>
 
       <Card className="p-6">

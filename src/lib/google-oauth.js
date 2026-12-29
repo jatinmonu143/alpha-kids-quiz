@@ -40,14 +40,15 @@ export function googleOAuthUrls(req, role) {
 
 export async function startGoogleLogin(req, role) {
   const { startRedirect, redirectUri } = googleOAuthUrls(req, role);
-  if (startRedirect) return NextResponse.redirect(startRedirect);
+  const deleting = role === "student" && new URL(req.url).searchParams.get("purpose") === "delete";
+  if (startRedirect) return NextResponse.redirect(startRedirect + (deleting ? "?purpose=delete" : ""));
 
   const clientId = process.env.GOOGLE_CLIENT_ID;
   if (!clientId) {
     return NextResponse.json({ error: "Missing GOOGLE_CLIENT_ID" }, { status: 500 });
   }
 
-  const state = randomBytes(24).toString("base64url");
+  const state = (deleting ? "delete." : "") + randomBytes(24).toString("base64url");
   const verifier = randomBytes(32).toString("base64url");
   const params = new URLSearchParams({
     client_id: clientId,
@@ -72,7 +73,7 @@ export async function startGoogleLogin(req, role) {
   const { stateCookie, verifierCookie, event } = flows[role];
   response.cookies.set(stateCookie, state, options);
   response.cookies.set(verifierCookie, verifier, options);
-  await trackServerEvent(event, { provider: "google" });
+  if (!deleting) await trackServerEvent(event, { provider: "google" });
   return response;
 }
 

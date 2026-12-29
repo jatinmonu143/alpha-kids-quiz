@@ -1,6 +1,5 @@
 import Card from "@/components/Card";
-import { prisma } from "@/lib/prisma";
-import { unstable_cache } from "next/cache";
+import { topScores } from "@/lib/leaderboard";
 import JsonLd from "@/components/JsonLd";
 
 export const dynamic = "force-dynamic";
@@ -12,20 +11,9 @@ export const metadata = {
   keywords: ["leaderboard", "top scores", "kids quiz", "rankings"],
 };
 
-const getTopLeaderboard = unstable_cache(
-  async () => {
-    return prisma.leaderboard.findMany({
-      orderBy: [{ score: "desc" }, { createdAt: "desc" }],
-      take: 20,
-    });
-  },
-  ["leaderboard-top-20"],
-  { revalidate: 30 }
-);
-
 export default async function LeaderboardPage() {
   const baseUrl = process.env.NEXT_PUBLIC_SITE_URL;
-  const rows = await getTopLeaderboard();
+  const rows = await topScores();
 
   return (
     <div className="grid gap-6">
@@ -56,7 +44,7 @@ export default async function LeaderboardPage() {
       />
       <div className="text-white">
         <h1 className="text-3xl font-extrabold">Leaderboard</h1>
-        <p className="text-white/90 text-sm">Top scores (sorted by highest %).</p>
+        <p className="text-white/90 text-sm">Highest scores first. Each score gets an animal nickname.</p>
       </div>
 
       <Card className="p-2">

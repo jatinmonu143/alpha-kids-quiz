@@ -619,13 +619,15 @@ export default function QuizClient() {
                       grade,
                       percent,
                     });
-                    const qs = new URLSearchParams({
-                      name: playerName || "Player",
-                      subject,
-                      score: String(percent),
-                      date: new Date().toISOString().slice(0, 10),
-                    });
-                    window.location.href = `/certificate?${qs.toString()}`;
+                    try {
+                      sessionStorage.setItem("quiz-certificate", JSON.stringify({
+                        name: playerName || "Player", subject, score: String(percent),
+                        date: new Date().toISOString().slice(0, 10),
+                      }));
+                      window.location.href = "/certificate";
+                    } catch {
+                      window.alert("Allow session storage to open your certificate.");
+                    }
                   }}
                 >
                   Download Certificate PDF

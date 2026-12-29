@@ -1,7 +1,20 @@
 # See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
 
-# envoirment
-.env.local
+# Private configuration and local data
+.env*
+!.env.example
+*.db
+*.db-*
+*.sqlite*
+client_secret*.json
+client_*.apps.googleusercontent.com.plist
+*.jks
+*.keystore
+key.properties
+*.p12
+*.p8
+*.key
+*.mobileprovision
 
 # dependencies
 /node_modules
@@ -32,9 +45,6 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
-
-# env files (can opt-in for committing if needed)
-# .env*
 
 # vercel
 .vercel

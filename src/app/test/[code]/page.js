@@ -4,6 +4,7 @@ import TestClient from "./test-client";
 export const dynamic = "force-dynamic";
 
 export const metadata = {
+  robots: { index: false, follow: false },
   title: "Take Test | AI Kids Quiz Learning",
   description: "Attempt a teacher test using your access code and submit your answers.",
   keywords: ["take test", "student test", "access code", "MCQ"],

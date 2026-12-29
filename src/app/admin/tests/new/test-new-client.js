@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Card from "@/components/Card";
+import { generationResponse } from "@/lib/generation-response";
 import Button from "@/components/Button";
 import NumberStepper from "@/components/NumberStepper";
 import { SUBJECT_PICKER_OPTIONS } from "@/lib/game";
@@ -63,15 +64,8 @@ export default function NewTestClient({
           forceGenerate: useForceGenerate,
         }),
       });
-      const raw = await res.text();
-      let data = {};
-      try {
-        data = raw ? JSON.parse(raw) : {};
-      } catch (_) {
-        data = { error: raw || "Create failed" };
-      }
-      if (!res.ok) throw new Error(data?.error || "Create failed");
-      setMsg(`Created test. Access code: ${data.accessCode}`);
+      const data = await generationResponse(res, "test");
+      setMsg(data.pendingReview ? "Test created. An administrator must review the new questions before students can join." : `Created test. Access code: ${data.accessCode}`);
       if (redirectOnCreate && redirectBase) {
         setTimeout(() => {
           window.location.href = `${redirectBase}/${data.id}`;
